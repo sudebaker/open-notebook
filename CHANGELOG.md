@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Web research no longer fails when a search finds nothing.** When the orchestrator's `searxng_search` returns its localized empty answer — a bare `No se encontraron resultados para: …` line with no Markdown header and no result blocks — the client raised a contract drift error (`McpResponseParseError`) instead of returning an empty result list, so every empty search (repeated queries, upstream throttling) broke the research job. That answer now parses cleanly to zero candidates; any other shapeless answer still fails loudly as before. (#6)
+- Browser clients default to the same-origin Next.js proxy for API requests instead of auto-detected `host:5055` URLs, so remote access keeps working when the API is bound to localhost. An explicitly configured `API_URL` is still honoured.
 
 ## [1.16.0] - 2026-11-29
 

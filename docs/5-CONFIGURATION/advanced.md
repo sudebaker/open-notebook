@@ -61,7 +61,7 @@ services:
       - "5055:5055"
 ```
 
-The API address is still auto-detected as `<host>:5055`, so nothing else changes.
+The browser keeps reaching the API through the frontend's same-origin proxy (`/api/*` is forwarded to `http://localhost:5055`), so nothing else changes, and port 5055 does not even need to be published unless you call the API from outside the frontend.
 
 ### Changing the API port
 
@@ -75,7 +75,7 @@ services:
       - API_URL=http://localhost:5056   # the address the browser uses
 ```
 
-Auto-detection assumes port 5055, so set `API_URL` whenever the API is published elsewhere. Inside the container the API always listens on 5055.
+Browser API calls go through the frontend's same-origin proxy, which forwards to `localhost:5055` inside the container, so a changed host-side mapping does not affect the UI. Point `API_URL` at the published address only when the browser itself must call the API on it; scripts and MCP clients reach the published port directly, with no configuration. Inside the container the API always listens on 5055.
 
 ### Changing the SurrealDB port
 

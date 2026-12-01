@@ -45,11 +45,9 @@ No answer: check `docker compose logs open_notebook` for API errors. A database 
 
 **2. Can the browser reach the Attempted URL?**
 
-When `API_URL` is not set, the browser uses the host from the address bar plus port 5055. Opening `http://192.168.1.50:8502` makes it call `http://192.168.1.50:5055`. So:
+When `API_URL` is not set, the browser calls the API through its own origin — the frontend address: the Next.js server proxies `/api/*` to `INTERNAL_API_URL` (default `http://localhost:5055`) inside the container, so the browser's address bar does not change the target and port 5055 does not have to be published. A failure here sits between the frontend server and the API; check `docker compose logs open_notebook` for API errors.
 
-- Port 5055 must be published (`"5055:5055"` in the shipped file) and allowed by the server's firewall.
-- Behind a reverse proxy, the auto-detected `https://your-domain:5055` usually doesn't exist. Set `API_URL=https://your-domain` (no `/api`) in the `open_notebook` environment and run `docker compose up -d`. See [Reverse Proxy](../5-CONFIGURATION/reverse-proxy.md#how-the-browser-finds-the-api).
-- If you published the API on another host port, set `API_URL` to match (`http://<host>:<port>`).
+With an explicit `API_URL`, the browser is sent to that address instead, so it must be reachable from the browser's network (a `localhost` value fails from other machines). Fix or remove it in the `open_notebook` environment and run `docker compose up -d`. See [Reverse Proxy](../5-CONFIGURATION/reverse-proxy.md#how-the-browser-finds-the-api).
 
 Check what the container received with `docker compose exec open_notebook printenv API_URL`. Changes need `docker compose up -d`; `docker compose restart` keeps the old environment.
 
