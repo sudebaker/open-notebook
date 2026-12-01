@@ -13,9 +13,11 @@ import { ResearchCandidatesResponse } from '@/lib/types/api'
 // shorten the interval (real timers) via the hook's options.
 const DEFAULT_POLL_INTERVAL_MS = 2000
 
-// Command job states that keep the poll alive; anything else is terminal
-// (the lifecycle surfaced by GET /api/research/candidates/{job_id}).
-const PENDING_JOB_STATUSES = new Set(['new', 'queued', 'running'])
+// Command job states that keep the poll alive; anything else is terminal.
+// GET /api/research/candidates/{job_id} surfaces the CommandStatus enum
+// directly ("new"/"running"/"completed"/"failed"/"canceled"); "queued" is
+// not part of it, so it must not keep the poll open.
+const PENDING_JOB_STATUSES = new Set(['new', 'running'])
 
 // An import is a background job: the sources only appear once the worker has
 // finished, so refresh the sources cache for a short window after queueing.
