@@ -63,7 +63,7 @@ export function ResearchCandidatePicker({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-medium">
           {t('research.resultsCount', { count: candidates.length })}
         </span>
@@ -129,7 +129,7 @@ export function ResearchCandidatePicker({
         </ul>
       </ScrollArea>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           <Checkbox
             checked={embed}
@@ -138,8 +138,8 @@ export function ResearchCandidatePicker({
           />
           {t('research.embedLabel')}
         </label>
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground" aria-live="polite">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-sm text-muted-foreground" aria-live="polite">
             {t('research.selectedCount', { count: selectedImportableIds.length })}
           </span>
           <Button onClick={handleImport} disabled={selectedImportableIds.length === 0 || isImporting}>
