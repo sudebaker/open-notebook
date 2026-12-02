@@ -11,13 +11,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { AlertCircle } from 'lucide-react'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { useTranslation } from '@/lib/hooks/use-translation'
+import { SetupForm } from './SetupForm'
 
 export function LoginForm() {
   const { t, language } = useTranslation()
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const { login, isLoading, error } = useAuth()
-  const { authRequired, checkAuthRequired, hasHydrated, isAuthenticated } = useAuthStore()
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true)
+  const { needsSetup, authRequired, checkAuthRequired, hasHydrated, isAuthenticated } = useAuthStore()
   const [configInfo, setConfigInfo] = useState<{ apiUrl: string; version: string; buildTime: string } | null>(null)
   const router = useRouter()
 
@@ -34,42 +35,32 @@ export function LoginForm() {
     })
   }, [])
 
-  // Check if authentication is required on mount
+  // Check whether the app still needs first-run setup, or whether an existing
+  // session can go straight to the notebooks.
   useEffect(() => {
     if (!hasHydrated) {
       return
     }
 
-    const checkAuth = async () => {
-      try {
-        const required = await checkAuthRequired()
-
-        // If auth is not required, redirect to notebooks
-        if (!required) {
-          router.push('/notebooks')
-        }
-      } catch (error) {
-        console.error('Error checking auth requirement:', error)
-        // On error, assume auth is required to be safe
-      } finally {
-        setIsCheckingAuth(false)
-      }
+    if (authRequired === null) {
+      checkAuthRequired()
+        .then(({ needsSetup: setupRequired }) => {
+          // If setup is complete and we already hold a session, skip the form.
+          if (!setupRequired && isAuthenticated) {
+            router.push('/notebooks')
+          }
+        })
+        .catch(() => {
+          // The store records the connection error; the card below renders it.
+        })
+    } else if (!needsSetup && isAuthenticated) {
+      router.push('/notebooks')
     }
+  }, [hasHydrated, authRequired, needsSetup, checkAuthRequired, router, isAuthenticated])
 
-    // If we already know auth status, use it
-    if (authRequired !== null) {
-      if (!authRequired && isAuthenticated) {
-        router.push('/notebooks')
-      } else {
-        setIsCheckingAuth(false)
-      }
-    } else {
-      void checkAuth()
-    }
-  }, [hasHydrated, authRequired, checkAuthRequired, router, isAuthenticated])
-
-  // Show loading while checking if auth is required
-  if (!hasHydrated || isCheckingAuth) {
+  // Show loading until hydration completes and the installation status is
+  // known. A failed status probe sets `error`, which switches to the card.
+  if (!hasHydrated || (authRequired === null && !error)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <LoadingSpinner />
@@ -77,7 +68,7 @@ export function LoginForm() {
     )
   }
 
-  // If we still don't know if auth is required (connection error), show error
+  // If we still don't know the auth status (connection error), show error
   if (authRequired === null) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
@@ -93,7 +84,7 @@ export function LoginForm() {
               <div className="flex items-start gap-2 text-destructive text-sm">
                 <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
                 <div className="flex-1">
-                  {error || t('auth.connectErrorHint')}
+                  {error ? t(error) : t('auth.connectErrorHint')}
                 </div>
               </div>
 
@@ -125,11 +116,17 @@ export function LoginForm() {
     )
   }
 
+  // First run: there are no accounts yet, so show the setup screen instead of
+  // a login form nobody could use.
+  if (needsSetup) {
+    return <SetupForm />
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (password.trim()) {
+    if (username.trim() && password.trim()) {
       try {
-        await login(password)
+        await login(username, password)
       } catch (error) {
         console.error('Unhandled error during login:', error)
         // The auth store should handle most errors, but this catches any unhandled ones
@@ -150,7 +147,21 @@ export function LoginForm() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <Input
+                type="text"
+                autoComplete="username"
+                aria-label={t('auth.username')}
+                placeholder={t('auth.usernamePlaceholder')}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                disabled={isLoading}
+              />
+            </div>
+
+            <div>
+              <Input
                 type="password"
+                autoComplete="current-password"
+                aria-label={t('auth.password')}
                 placeholder={t('auth.passwordPlaceholder')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -161,14 +172,14 @@ export function LoginForm() {
             {error && (
               <div className="flex items-center gap-2 text-destructive text-sm">
                 <AlertCircle className="h-4 w-4" />
-                {error}
+                {t(error)}
               </div>
             )}
 
             <Button
               type="submit"
               className="w-full"
-              disabled={isLoading || !password.trim()}
+              disabled={isLoading || !username.trim() || !password.trim()}
             >
               {isLoading ? t('auth.signingIn') : t('auth.signIn')}
             </Button>

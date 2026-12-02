@@ -1,12 +1,28 @@
-import axios from 'axios'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import apiClient from '@/lib/api/client'
 import { getApiUrl } from '@/lib/config'
+
+export interface AuthUser {
+  id: string
+  username: string
+  role: 'admin' | 'member'
+  status: 'active' | 'disabled'
+}
+
+interface AuthResponse {
+  token: string
+  user: AuthUser
+}
+
+interface AuthStatusResponse {
+  needs_setup?: boolean
+}
 
 interface AuthState {
   isAuthenticated: boolean
   token: string | null
+  user: AuthUser | null
+  needsSetup: boolean
   isLoading: boolean
   error: string | null
   lastAuthCheck: number | null
@@ -14,17 +30,27 @@ interface AuthState {
   hasHydrated: boolean
   authRequired: boolean | null
   setHasHydrated: (state: boolean) => void
-  checkAuthRequired: () => Promise<boolean>
-  login: (password: string) => Promise<boolean>
-  logout: () => void
+  checkAuthRequired: () => Promise<{ needsSetup: boolean }>
+  login: (username: string, password: string) => Promise<boolean>
+  setup: (token: string, username: string, password: string) => Promise<boolean>
+  logout: () => Promise<void>
   checkAuth: () => Promise<boolean>
 }
+
+// Errors are stored as translation keys so the UI stays localised; the store
+// itself has no access to the translation hook.
+const INVALID_CREDENTIALS = 'auth.invalidCredentials'
+const SETUP_TOKEN_INVALID = 'auth.setupTokenInvalid'
+const PASSWORD_TOO_SHORT = 'auth.passwordTooShort'
+const CONNECTION_ERROR = 'auth.connectErrorHint'
 
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
       isAuthenticated: false,
       token: null,
+      user: null,
+      needsSetup: false,
       isLoading: false,
       error: null,
       lastAuthCheck: null,
@@ -38,116 +64,182 @@ export const useAuthStore = create<AuthState>()(
 
       checkAuthRequired: async () => {
         try {
-          const response = await apiClient.get<{ auth_enabled?: boolean }>('/auth/status', {
+          const apiUrl = await getApiUrl()
+
+          // Deliberately raw fetch (not apiClient): this is a public pre-login
+          // probe, so the interceptors must not attach a stale token or
+          // hard-redirect on a failure.
+          const response = await fetch(`${apiUrl}/api/auth/status`, {
+            method: 'GET',
             headers: { 'Cache-Control': 'no-store' },
+            cache: 'no-store',
           })
 
-          const required = response.data.auth_enabled || false
-          set({ authRequired: required })
-
-          // If auth is not required, mark as authenticated
-          if (!required) {
-            set({ isAuthenticated: true, token: 'not-required' })
+          if (!response.ok) {
+            throw new Error(`Auth status request failed (${response.status})`)
           }
 
-          return required
-        } catch (error) {
-          console.error('Failed to check auth status:', error)
+          const data = (await response.json()) as AuthStatusResponse
+          const needsSetup = data.needs_setup === true
 
-          // If it's a network error, set a more helpful error message
-          if (axios.isAxiosError(error) && !error.response) {
+          if (needsSetup) {
+            // No account exists yet, so any persisted session is stale.
             set({
-              error: 'Unable to connect to server. Please check if the API is running.',
-              authRequired: null  // Don't assume auth is required if we can't connect
+              needsSetup,
+              authRequired: true,
+              isAuthenticated: false,
+              token: null,
+              user: null,
+              lastAuthCheck: null,
+              error: null,
             })
           } else {
-            // For other errors, default to requiring auth to be safe
-            set({ authRequired: true })
+            set({ needsSetup, authRequired: true, error: null })
           }
 
-          // Re-throw the error so the UI can handle it
+          return { needsSetup }
+        } catch (error) {
+          console.error('Failed to check auth status:', error)
+          // Leave authRequired unknown so the login screen can show the
+          // connection-error card instead of guessing.
+          set({ error: CONNECTION_ERROR, authRequired: null })
           throw error
         }
       },
 
-      login: async (password: string) => {
+      login: async (username: string, password: string) => {
         set({ isLoading: true, error: null })
         try {
           const apiUrl = await getApiUrl()
 
-          // Deliberately raw fetch (not apiClient): this probes a candidate
-          // password, so the interceptors must not overwrite the Authorization
-          // header with the stored token or hard-redirect on 401.
-          const response = await fetch(`${apiUrl}/api/notebooks`, {
-            method: 'GET',
-            headers: {
-              'Authorization': `Bearer ${password}`,
-              'Content-Type': 'application/json'
-            }
+          // Raw fetch: a wrong password must not be turned into a global
+          // logout/redirect by the apiClient 401 interceptor.
+          const response = await fetch(`${apiUrl}/api/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password }),
           })
-          
-          if (response.ok) {
-            set({ 
-              isAuthenticated: true, 
-              token: password, 
+
+          if (!response.ok) {
+            // Deliberately generic: unknown user, wrong password and disabled
+            // accounts all look the same to the client.
+            set({
               isLoading: false,
-              lastAuthCheck: Date.now(),
-              error: null
-            })
-            return true
-          } else {
-            let errorMessage = 'Authentication failed'
-            if (response.status === 401) {
-              errorMessage = 'Invalid password. Please try again.'
-            } else if (response.status === 403) {
-              errorMessage = 'Access denied. Please check your credentials.'
-            } else if (response.status >= 500) {
-              errorMessage = 'Server error. Please try again later.'
-            } else {
-              errorMessage = `Authentication failed (${response.status})`
-            }
-            
-            set({ 
-              error: errorMessage,
-              isLoading: false,
+              error: INVALID_CREDENTIALS,
               isAuthenticated: false,
-              token: null
+              token: null,
+              user: null,
             })
             return false
           }
-        } catch (error) {
-          console.error('Network error during auth:', error)
-          let errorMessage = 'Authentication failed'
-          
-          if (error instanceof TypeError && error.message.includes('Failed to fetch')) {
-            errorMessage = 'Unable to connect to server. Please check if the API is running.'
-          } else if (error instanceof Error) {
-            errorMessage = `Network error: ${error.message}`
-          } else {
-            errorMessage = 'An unexpected error occurred during authentication'
-          }
-          
-          set({ 
-            error: errorMessage,
+
+          const data = (await response.json()) as AuthResponse
+          set({
+            token: data.token,
+            user: data.user,
+            isAuthenticated: true,
+            needsSetup: false,
             isLoading: false,
+            lastAuthCheck: Date.now(),
+            error: null,
+          })
+          return true
+        } catch (error) {
+          console.error('Network error during login:', error)
+          set({
+            isLoading: false,
+            error: CONNECTION_ERROR,
             isAuthenticated: false,
-            token: null
+            token: null,
+            user: null,
           })
           return false
         }
       },
-      
-      logout: () => {
-        set({ 
-          isAuthenticated: false, 
-          token: null, 
-          error: null 
+
+      setup: async (token: string, username: string, password: string) => {
+        set({ isLoading: true, error: null })
+        try {
+          const apiUrl = await getApiUrl()
+
+          // Raw fetch for the same reason as login: the request carries the
+          // one-time setup token, not a session, and failures are local.
+          const response = await fetch(`${apiUrl}/api/auth/setup`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token, username, password }),
+          })
+
+          if (!response.ok) {
+            const errorKey =
+              response.status === 403 || response.status === 409
+                ? SETUP_TOKEN_INVALID
+                : response.status === 400
+                  ? PASSWORD_TOO_SHORT
+                  : 'common.error'
+            set({
+              isLoading: false,
+              error: errorKey,
+              isAuthenticated: false,
+              token: null,
+              user: null,
+            })
+            return false
+          }
+
+          const data = (await response.json()) as AuthResponse
+          set({
+            token: data.token,
+            user: data.user,
+            isAuthenticated: true,
+            needsSetup: false,
+            isLoading: false,
+            lastAuthCheck: Date.now(),
+            error: null,
+          })
+          return true
+        } catch (error) {
+          console.error('Network error during setup:', error)
+          set({
+            isLoading: false,
+            error: CONNECTION_ERROR,
+            isAuthenticated: false,
+            token: null,
+            user: null,
+          })
+          return false
+        }
+      },
+
+      logout: async () => {
+        const { token } = get()
+
+        if (token) {
+          try {
+            const apiUrl = await getApiUrl()
+            await fetch(`${apiUrl}/api/auth/logout`, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}` },
+            })
+          } catch (error) {
+            // Logout is best-effort: a network failure must still clear the
+            // local session.
+            console.error('Failed to revoke session:', error)
+          }
+        }
+
+        set({
+          isAuthenticated: false,
+          token: null,
+          user: null,
+          error: null,
+          lastAuthCheck: null,
+          isCheckingAuth: false,
         })
       },
-      
+
       checkAuth: async () => {
-        const state = get()
-        const { token, lastAuthCheck, isCheckingAuth, isAuthenticated } = state
+        const { token, lastAuthCheck, isCheckingAuth, isAuthenticated } = get()
 
         // If already checking, return current auth state
         if (isCheckingAuth) {
@@ -156,12 +248,13 @@ export const useAuthStore = create<AuthState>()(
 
         // If no token, not authenticated
         if (!token) {
+          set({ isAuthenticated: false, user: null })
           return false
         }
 
         // If we checked recently (within 30 seconds) and are authenticated, skip
         const now = Date.now()
-        if (isAuthenticated && lastAuthCheck && (now - lastAuthCheck) < 30000) {
+        if (isAuthenticated && lastAuthCheck && now - lastAuthCheck < 30000) {
           return true
         }
 
@@ -170,53 +263,59 @@ export const useAuthStore = create<AuthState>()(
         try {
           const apiUrl = await getApiUrl()
 
-          // Deliberately raw fetch (not apiClient): a 401 here must update
-          // store state, not trigger the interceptor's storage-clear/redirect.
-          const response = await fetch(`${apiUrl}/api/notebooks`, {
+          // Raw fetch: a 401 here must update store state, not trigger the
+          // interceptor's storage-clear/redirect.
+          const response = await fetch(`${apiUrl}/api/auth/me`, {
             method: 'GET',
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            }
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
           })
-          
+
           if (response.ok) {
-            set({ 
-              isAuthenticated: true, 
+            const user = (await response.json()) as AuthUser
+            set({
+              isAuthenticated: true,
+              user,
               lastAuthCheck: now,
-              isCheckingAuth: false 
+              isCheckingAuth: false,
+              error: null,
             })
             return true
-          } else {
+          }
+
+          if (response.status === 401) {
             set({
               isAuthenticated: false,
               token: null,
+              user: null,
               lastAuthCheck: null,
-              isCheckingAuth: false
+              isCheckingAuth: false,
             })
-            return false
+          } else {
+            // A transient server error should not discard a session that the
+            // server has not explicitly rejected.
+            set({ isCheckingAuth: false })
           }
+          return false
         } catch (error) {
           console.error('checkAuth error:', error)
-          set({ 
-            isAuthenticated: false, 
-            token: null,
-            lastAuthCheck: null,
-            isCheckingAuth: false 
-          })
+          // Keep the token on a network error so a temporary outage does not
+          // sign the user out; the next check can validate it again.
+          set({ isCheckingAuth: false })
           return false
         }
-      }
+      },
     }),
     {
       name: 'auth-storage',
       partialize: (state) => ({
         token: state.token,
-        isAuthenticated: state.isAuthenticated
+        user: state.user,
+        isAuthenticated: state.isAuthenticated,
       }),
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true)
-      }
-    }
-  )
+      },
+    },
+  ),
 )

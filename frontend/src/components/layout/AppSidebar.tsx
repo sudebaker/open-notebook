@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/hooks/use-auth'
+import { useAuthStore } from '@/lib/stores/auth-store'
 import { useSidebarStore } from '@/lib/stores/sidebar-store'
 import { useCreateDialogs } from '@/lib/hooks/use-create-dialogs'
 import {
@@ -40,38 +41,46 @@ import {
   Plus,
   Wrench,
   Command,
+  Users,
 } from 'lucide-react'
 
-const getNavigation = (t: TFunction) => [
-  {
-    title: t('navigation.collect'),
-    items: [
-      { name: t('navigation.sources'), href: '/sources', icon: FileText, iconClass: 'text-sage' },
-    ],
-  },
-  {
-    title: t('navigation.process'),
-    items: [
-      { name: t('navigation.notebooks'), href: '/notebooks', icon: Book, iconClass: 'text-teal' },
-      { name: t('navigation.askAndSearch'), href: '/search', icon: Search, iconClass: undefined },
-    ],
-  },
-  {
-    title: t('navigation.create'),
-    items: [
-      { name: t('navigation.podcasts'), href: '/podcasts', icon: Mic, iconClass: 'text-mauve' },
-    ],
-  },
-  {
-    title: t('navigation.manage'),
-    items: [
-      { name: t('navigation.models'), href: '/settings/models', icon: Bot, iconClass: undefined },
-      { name: t('navigation.transformations'), href: '/transformations', icon: Shuffle, iconClass: undefined },
-      { name: t('navigation.settings'), href: '/settings', icon: Settings, iconClass: undefined },
-      { name: t('navigation.advanced'), href: '/advanced', icon: Wrench, iconClass: undefined },
-    ],
-  },
-] as const
+const getNavigation = (t: TFunction, isAdmin = false) => {
+  const manageItems = [
+    { name: t('navigation.models'), href: '/settings/models', icon: Bot, iconClass: undefined },
+    { name: t('navigation.transformations'), href: '/transformations', icon: Shuffle, iconClass: undefined },
+    { name: t('navigation.settings'), href: '/settings', icon: Settings, iconClass: undefined },
+    ...(isAdmin
+      ? [{ name: t('navigation.users'), href: '/settings/users', icon: Users, iconClass: undefined }]
+      : []),
+    { name: t('navigation.advanced'), href: '/advanced', icon: Wrench, iconClass: undefined },
+  ]
+
+  return [
+    {
+      title: t('navigation.collect'),
+      items: [
+        { name: t('navigation.sources'), href: '/sources', icon: FileText, iconClass: 'text-sage' },
+      ],
+    },
+    {
+      title: t('navigation.process'),
+      items: [
+        { name: t('navigation.notebooks'), href: '/notebooks', icon: Book, iconClass: 'text-teal' },
+        { name: t('navigation.askAndSearch'), href: '/search', icon: Search, iconClass: undefined },
+      ],
+    },
+    {
+      title: t('navigation.create'),
+      items: [
+        { name: t('navigation.podcasts'), href: '/podcasts', icon: Mic, iconClass: 'text-mauve' },
+      ],
+    },
+    {
+      title: t('navigation.manage'),
+      items: manageItems,
+    },
+  ]
+}
 
 // The tri-hue mark recomposed in the owned palette: fern / gold / teal.
 function LogoPebbles({ className }: { className?: string }) {
@@ -88,9 +97,10 @@ type CreateTarget = 'source' | 'notebook' | 'podcast'
 
 export function AppSidebar() {
   const { t } = useTranslation()
-  const navigation = getNavigation(t)
-  const pathname = usePathname()
   const { logout } = useAuth()
+  const { user } = useAuthStore()
+  const navigation = getNavigation(t, user?.role === 'admin')
+  const pathname = usePathname()
   const { isCollapsed, toggleCollapse } = useSidebarStore()
   const { openSourceDialog, openNotebookDialog, openPodcastDialog } = useCreateDialogs()
 
@@ -362,6 +372,12 @@ export function AppSidebar() {
               </>
             )}
           </div>
+
+          {!isCollapsed && user && (
+            <div className="truncate px-3 text-xs font-medium text-sidebar-foreground/70">
+              <span>{user.username}</span>
+            </div>
+          )}
 
           {isCollapsed ? (
             <Tooltip>
