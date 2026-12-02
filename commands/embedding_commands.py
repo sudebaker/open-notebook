@@ -25,10 +25,11 @@ from open_notebook.exceptions import (
 from open_notebook.utils.chunking import ContentType, chunk_text, detect_content_type
 from open_notebook.utils.embedding import generate_embedding, generate_embeddings
 
-# NOTE: `stop_on` below can never trigger in practice — each command catches
-# ValueError (and NotFoundError) internally and returns success=False instead
-# of raising, so the retry layer never sees it. Kept as-is on purpose; to be revisited in a
-# dedicated error-handling PR.
+# Most commands catch ValueError (and NotFoundError) internally and return
+# success=False, so the retry layer rarely sees them. NotFoundError is listed
+# anyway: a record deleted before its job ran is permanent, and a command that
+# lets it escape (create_insight loads the source itself) must not retry five
+# times against a row that will never come back.
 EMBED_RETRY_CONFIG = {
     "max_attempts": 5,
     "wait_strategy": "exponential_jitter",
@@ -38,7 +39,8 @@ EMBED_RETRY_CONFIG = {
         ValueError,
         ConfigurationError,
         ContextLengthExceededError,
-    ],  # Don't retry validation/config errors
+        NotFoundError,
+    ],  # Don't retry validation/config/deleted-record errors
     "retry_log_level": "warning",
 }
 
@@ -518,8 +520,8 @@ async def create_insight_command(
             processing_time=processing_time,
         )
 
-    except ValueError as e:
-        # Permanent failure - don't retry
+    except (ValueError, NotFoundError) as e:
+        # Permanent failure - don't retry (NotFoundError: source deleted)
         processing_time = time.time() - start_time
         cmd_id = get_command_id(input_data)
         logger.error(
