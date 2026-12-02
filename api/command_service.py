@@ -101,11 +101,21 @@ class CommandService:
         such key: they stay ownerless and are never attributed to a caller.
 
         Raises:
-            NotFoundError: No command row exists for ``job_id``.
+            NotFoundError: ``job_id`` is malformed or no command row exists.
         """
+        # ``RecordID.parse`` raises ValueError for a string without a table
+        # prefix, and a non-command id can never name a job. Both must answer
+        # the canonical 404, not escape as a 500 from the router.
+        if not job_id.startswith("command:") or job_id == "command:":
+            raise NotFoundError("Job not found")
+        try:
+            record_id = ensure_record_id(job_id)
+        except (TypeError, ValueError):
+            raise NotFoundError("Job not found") from None
+
         rows = await repo_query(
             "SELECT args.user_id AS user_id FROM $job_id;",
-            {"job_id": ensure_record_id(job_id)},
+            {"job_id": record_id},
         )
         if not rows:
             raise NotFoundError("Job not found")

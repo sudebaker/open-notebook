@@ -66,6 +66,13 @@ def test_list_jobs_filters_by_user(client, default_user):
     assert params["user_id"] == default_user.id
 
 
+@pytest.mark.parametrize("job_id", ["not-a-job", "command:", "source:1", "command:1:2"])
+def test_malformed_job_ids_answer_the_canonical_404(client, job_id):
+    response = client.get(f"/api/commands/jobs/{job_id}")
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Job not found"
+
+
 def test_research_candidates_check_the_job_owner(client, default_user):
     with patch(
         "api.command_service.repo_query", AsyncMock(return_value=[_job("user:other")])
