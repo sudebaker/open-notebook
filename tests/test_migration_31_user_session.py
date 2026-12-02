@@ -125,6 +125,7 @@ def test_migration_31_is_registered_with_a_down_file() -> None:
         manager.up_migrations[index].sql
     )
     assert "REMOVE TABLE IF EXISTS session;" in manager.down_migrations[index].sql
+    assert "REMOVE TABLE IF EXISTS setup_guard;" in manager.down_migrations[index].sql
     assert (MIGRATIONS_DIR / "31_down.surrealql").exists()
 
 
@@ -238,11 +239,13 @@ async def test_migration_31_down_drops_both_tables_and_can_reapply() -> None:
             "CREATE session:1 SET token_hash = 'token-1', user = user:1,"
             " expires_at = time::now() + 1h, last_seen_at = time::now();"
         )
+        await db.query("CREATE setup_guard:first_admin SET created_at = time::now();")
 
         await db.query(down.sql)
 
         assert await db.query("SELECT * FROM session;") == []
         assert await db.query("SELECT * FROM user;") == []
+        assert await db.query("SELECT * FROM setup_guard;") == []
 
         # Rolling back twice must not explode.
         await db.query(down.sql)

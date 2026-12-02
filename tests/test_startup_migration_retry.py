@@ -114,6 +114,9 @@ async def test_lifespan_does_not_retry_real_migration_errors(
 
 async def _run_lifespan_capturing_warnings(monkeypatch) -> list[str]:
     monkeypatch.setattr(api_main, "_run_database_migrations", AsyncMock())
+    # First-run setup would otherwise query SurrealDB; the warning tests only
+    # care about the security checks that run before it.
+    monkeypatch.setattr(api_main, "initialize_first_run", AsyncMock())
     warnings: list[str] = []
     sink_id = api_main.logger.add(
         lambda m: warnings.append(m.record["message"]), level="WARNING"

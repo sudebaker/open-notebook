@@ -7,6 +7,13 @@ created unattended from ``OPEN_NOTEBOOK_ADMIN_USER`` /
 account exists. Both paths create the admin and claim every ownerless content
 row in a single SurrealDB transaction, so a second concurrent setup cannot
 create a second admin or claim only part of the content.
+
+A persistent ``setup_guard:first_admin`` record makes that one-admin invariant
+hold even when the concurrent setups use different usernames. The guard
+outlives the account table on purpose: deleting every user by hand does not
+reopen first-run setup. An operator recovering from that state must also delete
+the guard (``DELETE setup_guard:first_admin``), and the migration-31 rollback
+drops the whole guard table.
 """
 
 import os
@@ -237,11 +244,6 @@ async def create_first_admin(username: str, password: str) -> User:
     _validate_query_result(result, conflict_on_duplicate=True)
 
     row = parse_record_ids(result)
-    if isinstance(row, list):
-        row = next(
-            (item for item in row if isinstance(item, dict) and item.get("id")),
-            None,
-        )
     if not isinstance(row, dict):
         raise RuntimeError("Setup transaction did not return the created admin")
 

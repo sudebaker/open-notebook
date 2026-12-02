@@ -271,11 +271,17 @@ async def lifespan(app: FastAPI):
 
     try:
         await initialize_first_run()
-    except Exception as e:
-        logger.error(f"CRITICAL: First-run setup initialization failed: {str(e)}")
-        logger.exception(e)
-        # Fail fast rather than run with a half-configured first-run state
-        raise RuntimeError(f"Failed to initialize first-run setup: {str(e)}") from e
+    except Exception:
+        # Never log the exception here: loguru's default handler runs with
+        # diagnose=True, which would annotate the traceback with locals such as
+        # OPEN_NOTEBOOK_ADMIN_PASSWORD. A fixed message keeps the password out
+        # of the logs, and suppressing the cause keeps it out of any later
+        # traceback formatter as well.
+        logger.error(
+            "CRITICAL: First-run setup initialization failed. Check the "
+            "database connection and the admin bootstrap configuration."
+        )
+        raise RuntimeError("Failed to initialize first-run setup") from None
 
     logger.success("API initialization completed successfully")
 

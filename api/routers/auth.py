@@ -10,7 +10,7 @@ import secrets
 
 from fastapi import APIRouter, HTTPException
 
-from api.models import AuthResponse, SetupRequest, UserResponse
+from api.models import AuthResponse, SetupRequest, user_response
 from api.setup_service import (
     clear_setup_token,
     create_first_admin,
@@ -23,14 +23,16 @@ from open_notebook.exceptions import InvalidInputError
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-def _user_response(user: User) -> UserResponse:
-    return UserResponse(
-        id=user.id or "",
-        username=user.username,
-        role=user.role,
-        status=user.status,
-        created=user.created.isoformat() if user.created else None,
-    )
+def _setup_token_matches(provided: str, expected: str) -> bool:
+    """Constant-time comparison that rejects an inactive or non-UTF-8 token."""
+    if not expected:
+        return False
+    try:
+        return secrets.compare_digest(
+            provided.encode("utf-8"), expected.encode("utf-8")
+        )
+    except UnicodeError:
+        return False
 
 
 @router.get("/status")
@@ -49,8 +51,7 @@ async def setup_first_admin(payload: SetupRequest):
     if await User.has_any():
         raise HTTPException(status_code=409, detail="Setup already completed")
 
-    expected_token = get_setup_token() or ""
-    if not secrets.compare_digest(payload.token, expected_token):
+    if not _setup_token_matches(payload.token, get_setup_token() or ""):
         raise HTTPException(status_code=403, detail="Invalid setup token")
 
     try:
@@ -62,4 +63,4 @@ async def setup_first_admin(payload: SetupRequest):
     clear_setup_token()
     _, token = await Session.create_for_user(user.id or "")
 
-    return AuthResponse(token=token, user=_user_response(user))
+    return AuthResponse(token=token, user=user_response(user))

@@ -1,6 +1,9 @@
-from typing import Any, Dict, List, Literal, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+if TYPE_CHECKING:
+    from open_notebook.domain.user import User
 
 
 # Auth models
@@ -10,6 +13,21 @@ class UserResponse(BaseModel):
     role: Literal["admin", "member"]
     status: Literal["active", "disabled"]
     created: Optional[str] = None
+
+
+def user_response(user: "User") -> UserResponse:
+    """Convert a domain :class:`User` into its public API representation.
+
+    Shared by the setup flow and the upcoming ``/auth/me`` endpoint so the
+    response shape cannot drift between them.
+    """
+    return UserResponse(
+        id=user.id or "",
+        username=user.username,
+        role=user.role,
+        status=user.status,
+        created=user.created.isoformat() if user.created else None,
+    )
 
 
 class SetupRequest(BaseModel):
