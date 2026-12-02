@@ -1,10 +1,12 @@
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 
+from api.auth import require_admin
 from api.models import SettingsResponse, SettingsUpdate
 from open_notebook.domain.content_settings import ContentSettings
+from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     InvalidInputError,
     OpenNotebookError,
@@ -20,7 +22,7 @@ def _blank_to_none(value: str) -> Optional[str]:
 
 
 @router.get("/settings", response_model=SettingsResponse)
-async def get_settings():
+async def get_settings(user: User = Depends(require_admin)):
     """Get all application settings."""
     try:
         settings: ContentSettings = await ContentSettings.get_instance()  # type: ignore[assignment]
@@ -48,7 +50,9 @@ async def get_settings():
 
 
 @router.put("/settings", response_model=SettingsResponse)
-async def update_settings(settings_update: SettingsUpdate):
+async def update_settings(
+    settings_update: SettingsUpdate, user: User = Depends(require_admin)
+):
     """Update application settings."""
     try:
         # Validate before touching the settings singleton: a rejected request

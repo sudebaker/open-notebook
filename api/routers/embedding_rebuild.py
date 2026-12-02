@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 from surreal_commands import get_command_status
 
-from api.auth import get_current_user
+from api.auth import get_current_user, require_admin
 from api.command_service import CommandService
 from api.models import (
     RebuildProgress,
@@ -22,7 +22,7 @@ router = APIRouter()
 @router.post("/rebuild", response_model=RebuildResponse)
 async def start_rebuild(
     request: RebuildRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
     """
     Start a background job to rebuild embeddings.
@@ -108,8 +108,9 @@ async def start_rebuild(
                 "include_sources": request.include_sources,
                 "include_notes": request.include_notes,
                 "include_insights": request.include_insights,
-                # Admin guard lands in Task 15; the owner is still recorded
-                # now so the job and its child embed jobs are scoped.
+                # The job re-embeds global content, so only an administrator
+                # can trigger it; the owner is recorded so the job and its
+                # child embed jobs remain scoped.
                 "user_id": current_user.id,
             },
         )

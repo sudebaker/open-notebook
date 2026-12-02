@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse
 from loguru import logger
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api.auth import get_current_user
+from api.auth import get_current_user, require_admin
 from api.cors import (
     LOCALHOST_ORIGIN_REGEX,
     SameHostCORSMiddleware,
@@ -447,9 +447,13 @@ async def open_notebook_error_handler(request: Request, exc: OpenNotebookError):
 # /logout, /me and /password routes declare the dependency themselves. The
 # config router stays public so the frontend can locate the API and read the
 # installation status before signing in. Every other router requires a session.
+# Installation-wide infrastructure (provider credentials, episode/speaker
+# profiles and embedding rebuilds) additionally requires an administrator: a
+# member may read the content it can see, but not reconfigure the deployment.
 app.include_router(auth.router, prefix="/api", tags=["auth"])
 app.include_router(config.router, prefix="/api", tags=["config"])
 _auth_required = [Depends(get_current_user)]
+_admin_required = [Depends(require_admin)]
 app.include_router(
     notebooks.router,
     prefix="/api",
@@ -478,7 +482,7 @@ app.include_router(
     embedding_rebuild.router,
     prefix="/api/embeddings",
     tags=["embeddings"],
-    dependencies=_auth_required,
+    dependencies=_admin_required,
 )
 app.include_router(
     settings.router, prefix="/api", tags=["settings"], dependencies=_auth_required
@@ -505,13 +509,13 @@ app.include_router(
     episode_profiles.router,
     prefix="/api",
     tags=["episode-profiles"],
-    dependencies=_auth_required,
+    dependencies=_admin_required,
 )
 app.include_router(
     speaker_profiles.router,
     prefix="/api",
     tags=["speaker-profiles"],
-    dependencies=_auth_required,
+    dependencies=_admin_required,
 )
 app.include_router(
     chat.router, prefix="/api", tags=["chat"], dependencies=_auth_required
@@ -523,7 +527,10 @@ app.include_router(
     dependencies=_auth_required,
 )
 app.include_router(
-    credentials.router, prefix="/api", tags=["credentials"], dependencies=_auth_required
+    credentials.router,
+    prefix="/api",
+    tags=["credentials"],
+    dependencies=_admin_required,
 )
 app.include_router(
     providers.router, prefix="/api", tags=["providers"], dependencies=_auth_required

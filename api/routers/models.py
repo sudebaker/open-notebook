@@ -3,10 +3,11 @@ import traceback
 from typing import Dict, List, Optional
 
 from esperanto import AIFactory
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from loguru import logger
 from pydantic import BaseModel
 
+from api.auth import require_admin
 from api.models import (
     DefaultModelsResponse,
     ModelCreate,
@@ -23,6 +24,7 @@ from open_notebook.ai.model_discovery import (
 )
 from open_notebook.ai.models import DefaultModels, Model
 from open_notebook.domain.credential import Credential
+from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     InvalidInputError,
     NotFoundError,
@@ -213,7 +215,7 @@ async def get_models(
 
 
 @router.post("/models", response_model=ModelResponse)
-async def create_model(model_data: ModelCreate):
+async def create_model(model_data: ModelCreate, user: User = Depends(require_admin)):
     """Create a new model configuration."""
     try:
         # Validate model type
@@ -270,7 +272,7 @@ async def create_model(model_data: ModelCreate):
 
 
 @router.delete("/models/{model_id}")
-async def delete_model(model_id: str):
+async def delete_model(model_id: str, user: User = Depends(require_admin)):
     """Delete a model configuration."""
     try:
         model = await Model.get(model_id)
@@ -290,7 +292,7 @@ async def delete_model(model_id: str):
 
 
 @router.post("/models/{model_id}/test", response_model=ModelTestResponse)
-async def test_model(model_id: str):
+async def test_model(model_id: str, user: User = Depends(require_admin)):
     """Test if a specific model is correctly configured and functional."""
     try:
         model = await Model.get(model_id)
@@ -347,7 +349,9 @@ REQUIRED_DEFAULTS = {"default_chat_model", "default_embedding_model"}
 
 
 @router.put("/models/defaults", response_model=DefaultModelsResponse)
-async def update_default_models(defaults_data: DefaultModelsResponse):
+async def update_default_models(
+    defaults_data: DefaultModelsResponse, user: User = Depends(require_admin)
+):
     """Update default model assignments.
 
     Partial-update semantics keyed on field PRESENCE, not value: a field
@@ -577,7 +581,7 @@ async def discover_models(provider: str):
 
 
 @router.post("/models/sync/{provider}", response_model=ProviderSyncResponse)
-async def sync_models(provider: str):
+async def sync_models(provider: str, user: User = Depends(require_admin)):
     """
     Sync models for a specific provider.
 
@@ -611,7 +615,7 @@ async def sync_models(provider: str):
 
 
 @router.post("/models/sync", response_model=AllProvidersSyncResponse)
-async def sync_all_models():
+async def sync_all_models(user: User = Depends(require_admin)):
     """
     Sync models for all configured providers.
 
@@ -760,7 +764,7 @@ def _get_preferred_model(
 
 
 @router.post("/models/auto-assign", response_model=AutoAssignResult)
-async def auto_assign_defaults():
+async def auto_assign_defaults(user: User = Depends(require_admin)):
     """
     Auto-assign default models based on available models.
 
