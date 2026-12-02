@@ -336,11 +336,17 @@ class PodcastEpisode(OwnedObjectModel):
         return value
 
     def _prepare_save_data(self) -> dict:
-        """Override to ensure command field is always RecordID format for database"""
+        """Override to ensure record fields use RecordID format for database"""
         data = super()._prepare_save_data()
 
         # Ensure command field is RecordID format if not None
         if data.get("command") is not None:
             data["command"] = ensure_record_id(data["command"])
+
+        # `owner` may be assigned as a plain string (assignment bypasses the
+        # field validator); the column is a record<user>, so normalise it here
+        # or SCHEMAFULL rejects the row.
+        if data.get("owner"):
+            data["owner"] = ensure_record_id(data["owner"])
 
         return data

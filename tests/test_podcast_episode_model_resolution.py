@@ -15,7 +15,16 @@ import pytest
 
 from api.routers.podcasts import get_podcast_episode, list_podcast_episodes
 from open_notebook.ai.models import Model
+from open_notebook.domain.user import User
 from open_notebook.podcasts.models import PodcastEpisode
+
+TEST_USER = User(
+    id="user:test",
+    username="test-user",
+    password_hash="pbkdf2v1$1$00$00",
+    role="admin",
+    status="active",
+)
 
 MODEL_INFO = {
     "model:outline": {"provider": "openai", "name": "gpt-4o"},
@@ -172,7 +181,7 @@ class TestListEpisodesModelResolution:
     async def test_referenced_episode_gets_resolved_display_fields(self):
         patches = _list_patches([referenced_episode()])
         with patches[0], patches[1], patches[2]:
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         ep = response[0].episode_profile
         sp = response[0].speaker_profile
@@ -187,7 +196,7 @@ class TestListEpisodesModelResolution:
     async def test_legacy_episode_keeps_historical_strings_untouched(self):
         patches = _list_patches([legacy_episode()])
         with patches[0], patches[1], patches[2]:
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         ep = response[0].episode_profile
         sp = response[0].speaker_profile
@@ -203,7 +212,7 @@ class TestListEpisodesModelResolution:
     async def test_unresolvable_reference_leaves_display_fields_absent(self):
         patches = _list_patches([unresolvable_episode()])
         with patches[0], patches[1], patches[2]:
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         ep = response[0].episode_profile
         sp = response[0].speaker_profile
@@ -221,7 +230,7 @@ class TestListEpisodesModelResolution:
         ]
         patches = _list_patches(episodes)
         with patches[0], patches[1], patches[2]:
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         assert len(response) == 3
         assert response[0].episode_profile["outline_model_name"] == "gpt-4o"
@@ -251,7 +260,7 @@ class TestListEpisodesModelResolution:
             ) as mock_batch,
             patch.object(Model, "get", new=AsyncMock()) as mock_get,
         ):
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         mock_batch.assert_awaited_once()
         mock_get.assert_not_called()
@@ -278,7 +287,7 @@ class TestListEpisodesModelResolution:
                 new=AsyncMock(side_effect=RuntimeError("db down")),
             ),
         ):
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         assert len(response) == 1
         assert "outline_model_provider" not in response[0].episode_profile
@@ -291,7 +300,7 @@ class TestGetEpisodeModelResolution:
 
         with (
             patch(
-                "api.routers.podcasts.PodcastService.get_episode",
+                "api.routers.podcasts.get_owned_or_404",
                 new=AsyncMock(return_value=episode),
             ),
             patch.object(
@@ -307,7 +316,7 @@ class TestGetEpisodeModelResolution:
                 new=AsyncMock(return_value=MODEL_INFO),
             ) as mock_batch,
         ):
-            response = await get_podcast_episode("episode:ref")
+            response = await get_podcast_episode("episode:ref", TEST_USER)
 
         mock_batch.assert_awaited_once()
         assert response.episode_profile["outline_model_name"] == "gpt-4o"
@@ -331,7 +340,7 @@ async def test_rejected_retry_keeps_the_failed_episode():
 
     with (
         patch(
-            "api.routers.podcasts.PodcastService.get_episode",
+            "api.routers.podcasts.get_owned_or_404",
             new=AsyncMock(return_value=episode),
         ),
         patch(
@@ -340,7 +349,7 @@ async def test_rejected_retry_keeps_the_failed_episode():
         ),
     ):
         with pytest.raises(InvalidInputError):
-            await retry_podcast_episode("episode:1")
+            await retry_podcast_episode("episode:1", TEST_USER)
 
     episode.delete.assert_not_awaited()
 
@@ -362,7 +371,7 @@ async def test_retry_succeeds_when_cleanup_fails():
 
     with (
         patch(
-            "api.routers.podcasts.PodcastService.get_episode",
+            "api.routers.podcasts.get_owned_or_404",
             new=AsyncMock(return_value=episode),
         ),
         patch(
@@ -370,6 +379,6 @@ async def test_retry_succeeds_when_cleanup_fails():
             new=AsyncMock(return_value="command:new"),
         ),
     ):
-        result = await retry_podcast_episode("episode:1")
+        result = await retry_podcast_episode("episode:1", TEST_USER)
 
     assert result["job_id"] == "command:new"

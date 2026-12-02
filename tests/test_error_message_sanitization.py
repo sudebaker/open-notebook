@@ -134,32 +134,29 @@ class TestPodcastServiceDoesNotLeakExceptionText:
 
         with patch.object(
             PodcastEpisode,
-            "get_all",
+            "get_all_for_owner",
             new=AsyncMock(side_effect=RuntimeError(SECRET)),
         ):
             with pytest.raises(HTTPException) as exc_info:
-                await PodcastService.list_episodes()
+                await PodcastService.list_episodes("user:1")
 
         assert exc_info.value.status_code == 500
         assert SECRET not in exc_info.value.detail
         assert exc_info.value.detail == "Failed to list episodes"
 
-    @pytest.mark.asyncio
-    async def test_get_episode_failure_returns_generic_not_found(self):
-        from fastapi import HTTPException
-
-        from api.podcast_service import PodcastService
-        from open_notebook.podcasts.models import PodcastEpisode
-
-        with patch.object(
-            PodcastEpisode, "get", new=AsyncMock(side_effect=RuntimeError(SECRET))
+    def test_get_episode_failure_returns_generic_not_found(self, client):
+        # The episode now loads through api.ownership.get_owned_or_404; an
+        # unexpected loader error must still surface as the same generic 404
+        # with no exception text.
+        with patch(
+            "api.routers.podcasts.get_owned_or_404",
+            new=AsyncMock(side_effect=RuntimeError(SECRET)),
         ):
-            with pytest.raises(HTTPException) as exc_info:
-                await PodcastService.get_episode("episode:missing")
+            response = client.get("/api/podcasts/episodes/episode:missing")
 
-        assert exc_info.value.status_code == 404
-        assert SECRET not in exc_info.value.detail
-        assert exc_info.value.detail == "Episode not found"
+        assert response.status_code == 404
+        assert SECRET not in response.text
+        assert response.json()["detail"] == "Episode not found"
 
     @pytest.mark.asyncio
     async def test_submit_generation_job_failure_returns_generic_message(self):

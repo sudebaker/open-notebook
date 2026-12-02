@@ -13,7 +13,16 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from api.routers.podcasts import list_podcast_episodes
+from open_notebook.domain.user import User
 from open_notebook.podcasts.models import PodcastEpisode
+
+TEST_USER = User(
+    id="user:test",
+    username="test-user",
+    password_hash="pbkdf2v1$1$00$00",
+    role="admin",
+    status="active",
+)
 
 
 def make_episode(command=None, audio_file=None, **overrides):
@@ -112,7 +121,7 @@ class TestListPodcastEpisodesUsesBatchedLookup:
                 PodcastEpisode, "get_job_detail", new=AsyncMock()
             ) as mock_per_episode,
         ):
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         mock_batch.assert_awaited_once()
         mock_per_episode.assert_not_called()
@@ -136,7 +145,7 @@ class TestListPodcastEpisodesUsesBatchedLookup:
                 new=AsyncMock(return_value={}),
             ),
         ):
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         assert response[0].job_status == "unknown"
 
@@ -157,7 +166,7 @@ class TestListPodcastEpisodesUsesBatchedLookup:
                 new=AsyncMock(side_effect=RuntimeError("db down")),
             ),
         ):
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         assert len(response) == 3
         assert all(item.job_status == "unknown" for item in response)
@@ -179,7 +188,7 @@ class TestListPodcastEpisodesUsesBatchedLookup:
                 new=AsyncMock(return_value={}),
             ) as mock_batch,
         ):
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         # No command anywhere -> batch call still happens (with an empty
         # list) but must not error, and the episode is reported completed.
@@ -201,7 +210,7 @@ class TestListPodcastEpisodesUsesBatchedLookup:
                 new=AsyncMock(return_value={}),
             ),
         ):
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         assert response == []
 
@@ -221,7 +230,7 @@ class TestListPodcastEpisodesUsesBatchedLookup:
                 new=AsyncMock(return_value=batch_result),
             ),
         ):
-            response = await list_podcast_episodes()
+            response = await list_podcast_episodes(TEST_USER)
 
         assert response[0].job_status == "failed"
         assert response[0].error_message == "kaboom"
