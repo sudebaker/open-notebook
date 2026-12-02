@@ -44,9 +44,22 @@ OWNERLESS_TABLES: tuple[str, ...] = (
 # transaction and ``$admin_id`` in the standalone re-claim path.
 _OWNER_CLAIM_UPDATE = "UPDATE {table} SET owner = {owner} WHERE owner = NONE;"
 
-# SurrealDB reports a rejected unique index as a result string rather than a
-# driver exception; the repository layer keys off the same wording.
-_UNIQUE_INDEX_REJECTED = "already contains"
+# Fixed record created inside the setup transaction. Its id makes "first admin"
+# a database-wide singleton: a second concurrent transaction cannot create the
+# same record, so it fails and rolls back before creating a user or claiming
+# content. The guard is separate from `user` because `has_any()` must only count
+# real accounts.
+_SETUP_GUARD_ID = "setup_guard:first_admin"
+
+# SurrealDB reports a rejected unique index / duplicate guard as a result string
+# rather than a driver exception; an overlapping transaction surfaces a
+# retriable commit conflict instead. All of them mean a competing setup won.
+_SETUP_CONFLICT_MARKERS = (
+    "already contains",
+    "already exists",
+    "read or write conflict",
+    "transaction conflict",
+)
 
 # Username policy from the multi-user design: trimmed, lowercased, 3-64 chars.
 _USERNAME_PATTERN = re.compile(r"^[a-z0-9_.-]{3,64}$")
@@ -54,6 +67,11 @@ PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 1024
 
 _setup_token: Optional[str] = None
+
+
+def _is_setup_conflict(message: str) -> bool:
+    """Whether a SurrealDB error means another setup transaction won."""
+    return any(marker in message for marker in _SETUP_CONFLICT_MARKERS)
 
 
 def _owner_claim_updates(owner_expression: str) -> str:
@@ -73,6 +91,8 @@ def _setup_transaction_sql() -> str:
     return "\n".join(
         (
             "BEGIN TRANSACTION;",
+            f"LET $guard = (CREATE ONLY {_SETUP_GUARD_ID} CONTENT "
+            "{ created_at: time::now() });",
             "LET $admin = (CREATE ONLY user CONTENT {",
             "  username: $username,",
             "  password_hash: $password_hash,",
@@ -101,7 +121,7 @@ def _validate_query_result(result: Any, *, conflict_on_duplicate: bool = False) 
     """Turn a SurrealDB result-string error into the right exception type."""
     if not isinstance(result, str):
         return
-    if conflict_on_duplicate and _UNIQUE_INDEX_REJECTED in result:
+    if conflict_on_duplicate and _is_setup_conflict(result):
         raise ConflictError("Setup already completed")
     raise RuntimeError(result)
 
@@ -210,7 +230,7 @@ async def create_first_admin(username: str, password: str) -> User:
         async with db_connection() as connection:
             result = await connection.query(_setup_transaction_sql(), params)
     except Exception as exc:
-        if _UNIQUE_INDEX_REJECTED in str(exc):
+        if _is_setup_conflict(str(exc)):
             raise ConflictError("Setup already completed") from exc
         raise
 
