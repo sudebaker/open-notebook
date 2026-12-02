@@ -11,7 +11,7 @@ Routers should let it propagate (or keep their existing ``except
 NotFoundError`` arm) instead of translating it.
 """
 
-from typing import Type, TypeVar
+from typing import Dict, Iterable, Type, TypeVar
 
 from surrealdb import RecordID
 
@@ -49,6 +49,12 @@ def owner_filter_id(user: User) -> RecordID:
 def _is_owned_by(record, user: User) -> bool:
     """True when ``record`` carries ``user`` as its owner."""
     return str(getattr(record, "owner", "") or "") == str(user.id)
+
+
+def _with_table_prefix(table_name: str, record_id: str) -> str:
+    """Prefix a bare record id with its table (``abc`` -> ``table:abc``)."""
+    prefix = f"{table_name}:"
+    return record_id if record_id.startswith(prefix) else f"{prefix}{record_id}"
 
 
 async def get_or_404(model_cls: Type[ObjectT], record_id: str) -> ObjectT:
@@ -104,6 +110,39 @@ async def get_owned_or_404(
     record = await get_or_404(model_cls, record_id)
     assert_owner(record, user)
     return record
+
+
+async def get_owned_many_or_404(
+    model_cls: Type[OwnedT], record_ids: Iterable[str], user: User
+) -> Dict[str, OwnedT]:
+    """Load and authorize a batch of client-supplied record ids.
+
+    Bare ids (``"abc"``) are normalised with the model's table prefix before
+    lookup. Every id goes through :func:`get_owned_or_404`, so a missing id, an
+    ownerless id and a foreign id all raise the same canonical
+    ``"<Table> not found"`` (404).
+
+    The batch is all-or-nothing: the first failure aborts the whole call, so a
+    caller never acts on a partial result. The returned mapping is keyed by the
+    normalised id and lets a content builder consume already-authorized records
+    instead of re-reading raw client ids.
+
+    Args:
+        model_cls: An :class:`OwnedObjectModel` subclass (e.g. ``Source``).
+        record_ids: Client-supplied ids, bare or already prefixed.
+        user: The authenticated user the request is acting for.
+
+    Returns:
+        ``{normalised_id: record}`` for every supplied id.
+
+    Raises:
+        NotFoundError: Any id is missing, ownerless or owned by somebody else.
+    """
+    resolved: Dict[str, OwnedT] = {}
+    for record_id in record_ids:
+        full_id = _with_table_prefix(model_cls.table_name, record_id)
+        resolved[full_id] = await get_owned_or_404(model_cls, full_id, user)
+    return resolved
 
 
 def assert_owner(record, user: User) -> None:

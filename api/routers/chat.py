@@ -1,6 +1,6 @@
 import asyncio
 import traceback
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -9,7 +9,7 @@ from loguru import logger
 from pydantic import BaseModel, Field
 
 from api.auth import get_current_user
-from api.ownership import get_owned_or_404
+from api.ownership import get_owned_many_or_404, get_owned_or_404
 from api.routers._chat_shared import (
     ChatMessage,
     SuccessResponse,
@@ -17,7 +17,7 @@ from api.routers._chat_shared import (
     get_session_or_404,
 )
 from open_notebook.database.repository import ensure_record_id, repo_query
-from open_notebook.domain.notebook import ChatSession, Notebook
+from open_notebook.domain.notebook import ChatSession, Note, Notebook, Source
 from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     NotFoundError,
@@ -103,6 +103,27 @@ class BuildContextResponse(BaseModel):
     )
     token_count: int = Field(..., description="Estimated token count")
     char_count: int = Field(..., description="Character count")
+
+
+async def _resolve_context_records(
+    context_config: Dict[str, Any], current_user: User
+) -> Tuple[Dict[str, Source], Dict[str, Note]]:
+    """Authorize every source/note id in a context config before any read.
+
+    The config carries client-supplied ids, so each one is resolved through
+    ``get_owned_many_or_404``: missing, ownerless and foreign ids all raise the
+    same canonical ``NotFoundError`` (404), and the batch is all-or-nothing.
+    The returned maps are keyed by normalised id and let
+    ``build_notebook_context`` consume authorized records instead of fetching
+    the raw ids itself.
+    """
+    sources = await get_owned_many_or_404(
+        Source, list(context_config.get("sources", {})), current_user
+    )
+    notes = await get_owned_many_or_404(
+        Note, list(context_config.get("notes", {})), current_user
+    )
+    return sources, notes
 
 
 @router.get("/chat/sessions", response_model=List[ChatSessionResponse])
@@ -437,8 +458,16 @@ async def build_context(
         # Verify the notebook exists and belongs to the caller (404 otherwise)
         notebook = await get_owned_or_404(Notebook, request.notebook_id, current_user)
 
+        # Authorize every source/note id before any of their content is read.
+        resolved_sources, resolved_notes = await _resolve_context_records(
+            request.context_config, current_user
+        )
+
         context_data, total_content = await build_notebook_context(
-            notebook, request.context_config
+            notebook,
+            request.context_config,
+            resolved_sources=resolved_sources,
+            resolved_notes=resolved_notes,
         )
 
         char_count = len(total_content)

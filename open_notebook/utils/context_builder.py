@@ -262,6 +262,9 @@ def _truncate_source_to_token_budget(
 async def build_notebook_context(
     notebook: Notebook,
     context_config: Optional[Dict[str, Any]],
+    *,
+    resolved_sources: Optional[Dict[str, Any]] = None,
+    resolved_notes: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, list], str]:
     """Assemble source/note context for a notebook.
 
@@ -269,6 +272,14 @@ async def build_notebook_context(
     skips it, "insights" includes the short source context, "full content"
     includes the long context (notes only support "full content"). Without a
     config, every source and note is included with its short context.
+
+    ``resolved_sources`` / ``resolved_notes`` are optional maps of normalised
+    record id -> already-authorized record. API callers that receive ids from
+    the client must resolve them through ownership first and pass the maps:
+    when a map is supplied, the builder reads only from it and never fetches a
+    client id itself. An id missing from the map is skipped, so an unauthorized
+    id cannot be read even by mistake. Internal callers with trusted ids can
+    omit the maps and keep the historical fetch-by-id behaviour.
 
     Failures on individual items are logged and skipped — one broken record
     never fails the whole request.
@@ -288,10 +299,15 @@ async def build_notebook_context(
             try:
                 full_source_id = _ensure_prefix("source", source_id)
 
-                try:
-                    source = await Source.get(full_source_id)
-                except Exception:
-                    continue
+                if resolved_sources is not None:
+                    source = resolved_sources.get(full_source_id)
+                    if not source:
+                        continue
+                else:
+                    try:
+                        source = await Source.get(full_source_id)
+                    except Exception:
+                        continue
 
                 if "insights" in status:
                     source_context = await source.get_context(context_size="short")
@@ -311,7 +327,10 @@ async def build_notebook_context(
 
             try:
                 full_note_id = _ensure_prefix("note", note_id)
-                note = await Note.get(full_note_id)
+                if resolved_notes is not None:
+                    note = resolved_notes.get(full_note_id)
+                else:
+                    note = await Note.get(full_note_id)
                 if not note:
                     continue
 
