@@ -33,8 +33,12 @@ class TestSearchLimitValidation:
         )
         assert response.status_code == 422
 
+    @patch("api.routers.search.resolve_notebook_scope", new_callable=AsyncMock)
     @patch("api.routers.search.text_search", new_callable=AsyncMock)
-    def test_valid_limit_returns_200(self, mock_text_search, client):
+    def test_valid_limit_returns_200(
+        self, mock_text_search, mock_resolve_scope, client
+    ):
+        mock_resolve_scope.return_value = ["notebook:a"]
         mock_text_search.return_value = []
         response = client.post(
             "/api/search",
@@ -248,13 +252,16 @@ class TestNotebookScopedSearchApi:
 
     @patch("open_notebook.domain.notebook.repo_query", new_callable=AsyncMock)
     @patch("api.routers.search.text_search", new_callable=AsyncMock)
-    def test_no_scope_means_global_search(self, mock_text_search, mock_query, client):
+    def test_no_scope_searches_only_the_owners_notebooks(
+        self, mock_text_search, mock_query, client
+    ):
+        mock_query.return_value = ["notebook:a"]
         mock_text_search.return_value = []
         response = client.post("/api/search", json={"query": "x", "type": "text"})
         assert response.status_code == 200
         assert mock_text_search.await_args is not None
-        assert mock_text_search.await_args.kwargs["notebook_ids"] == []
-        mock_query.assert_not_awaited()
+        assert mock_text_search.await_args.kwargs["notebook_ids"] == ["notebook:a"]
+        mock_query.assert_awaited_once()
 
     @patch("open_notebook.domain.notebook.repo_query", new_callable=AsyncMock)
     @patch("api.routers.search.text_search", new_callable=AsyncMock)
@@ -406,18 +413,29 @@ class TestResolveNotebookScope:
             notebook_module, "repo_query", new_callable=AsyncMock
         ) as mock_query:
             with pytest.raises(InvalidInputError):
-                await notebook_module.resolve_notebook_scope([bad_id])
+                await notebook_module.resolve_notebook_scope([bad_id], "user:1")
         mock_query.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_empty_scope_skips_the_database(self):
+    async def test_empty_scope_resolves_to_the_owners_notebooks(self):
+        from surrealdb import RecordID
+
         from open_notebook.domain import notebook as notebook_module
 
         with patch.object(
-            notebook_module, "repo_query", new_callable=AsyncMock
+            notebook_module,
+            "repo_query",
+            new_callable=AsyncMock,
+            return_value=["notebook:a"],
         ) as mock_query:
-            assert await notebook_module.resolve_notebook_scope([]) == []
-        mock_query.assert_not_awaited()
+            assert await notebook_module.resolve_notebook_scope([], "user:1") == [
+                "notebook:a"
+            ]
+        assert mock_query.await_args is not None
+        query, params = mock_query.await_args.args
+        assert "WHERE owner = $owner_id" in query
+        assert "$ids" not in query
+        assert params["owner_id"] == RecordID("user", "1")
 
     @pytest.mark.asyncio
     async def test_missing_notebooks_raise_not_found_listing_them(self):
@@ -432,7 +450,7 @@ class TestResolveNotebookScope:
         ):
             with pytest.raises(NotFoundError, match="notebook:zzz"):
                 await notebook_module.resolve_notebook_scope(
-                    ["notebook:a", "notebook:zzz"]
+                    ["notebook:a", "notebook:zzz"], "user:1"
                 )
 
     @pytest.mark.asyncio
@@ -448,9 +466,9 @@ class TestResolveNotebookScope:
             new_callable=AsyncMock,
             return_value=[{"id": RecordID("notebook", "a")}],
         ):
-            assert await notebook_module.resolve_notebook_scope(["notebook:a"]) == [
-                "notebook:a"
-            ]
+            assert await notebook_module.resolve_notebook_scope(
+                ["notebook:a"], "user:1"
+            ) == ["notebook:a"]
 
 
 class TestNotebookScopedSearchDomain:

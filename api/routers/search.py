@@ -1,10 +1,11 @@
 import json
 from typing import AsyncGenerator, List
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from loguru import logger
 
+from api.auth import get_current_user
 from api.models import AskRequest, AskResponse, SearchRequest, SearchResponse
 from open_notebook.ai.models import Model, model_manager
 from open_notebook.domain.notebook import (
@@ -12,6 +13,7 @@ from open_notebook.domain.notebook import (
     text_search,
     vector_search,
 )
+from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     DatabaseOperationError,
     InvalidInputError,
@@ -23,10 +25,20 @@ router = APIRouter()
 
 
 @router.post("/search", response_model=SearchResponse)
-async def search_knowledge_base(search_request: SearchRequest):
-    """Search the knowledge base using text or vector search."""
+async def search_knowledge_base(
+    search_request: SearchRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Search the caller's knowledge base using text or vector search."""
     try:
-        notebook_ids = await resolve_notebook_scope(search_request.scope_notebook_ids)
+        # Empty scope means "the user's notebooks", never the global corpus.
+        notebook_ids = await resolve_notebook_scope(
+            search_request.scope_notebook_ids, current_user.id or ""
+        )
+        if not notebook_ids:
+            return SearchResponse(
+                results=[], total_count=0, search_type=search_request.type
+            )
 
         if search_request.type == "vector":
             # Check if embedding model is available for vector search
@@ -138,12 +150,20 @@ async def stream_ask_response(
 
 
 @router.post("/search/ask")
-async def ask_knowledge_base(ask_request: AskRequest):
+async def ask_knowledge_base(
+    ask_request: AskRequest,
+    current_user: User = Depends(get_current_user),
+):
     """Ask the knowledge base a question using AI models."""
     try:
         # Cheapest check first: a malformed or unknown scope fails before any
-        # model lookup or embedding check can mask it.
-        notebook_ids = await resolve_notebook_scope(ask_request.scope_notebook_ids)
+        # model lookup or embedding check can mask it. An empty scope means
+        # the user has no notebooks, so there is nothing to ask against.
+        notebook_ids = await resolve_notebook_scope(
+            ask_request.scope_notebook_ids, current_user.id or ""
+        )
+        if not notebook_ids:
+            raise InvalidInputError("No notebooks available to search")
 
         # Validate models exist
         strategy_model = await Model.get(ask_request.strategy_model)
@@ -200,12 +220,20 @@ async def ask_knowledge_base(ask_request: AskRequest):
 
 
 @router.post("/search/ask/simple", response_model=AskResponse)
-async def ask_knowledge_base_simple(ask_request: AskRequest):
+async def ask_knowledge_base_simple(
+    ask_request: AskRequest,
+    current_user: User = Depends(get_current_user),
+):
     """Ask the knowledge base a question and return a simple response (non-streaming)."""
     try:
         # Cheapest check first: a malformed or unknown scope fails before any
-        # model lookup or embedding check can mask it.
-        notebook_ids = await resolve_notebook_scope(ask_request.scope_notebook_ids)
+        # model lookup or embedding check can mask it. An empty scope means
+        # the user has no notebooks, so there is nothing to ask against.
+        notebook_ids = await resolve_notebook_scope(
+            ask_request.scope_notebook_ids, current_user.id or ""
+        )
+        if not notebook_ids:
+            raise InvalidInputError("No notebooks available to search")
 
         # Validate models exist
         strategy_model = await Model.get(ask_request.strategy_model)

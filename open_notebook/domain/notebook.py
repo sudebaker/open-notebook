@@ -862,18 +862,53 @@ class ChatSession(OwnedObjectModel):
         return await self.relate("refers_to", source_id)
 
 
-async def resolve_notebook_scope(notebook_ids: List[str]) -> List[str]:
-    """Validate a notebook scope before it reaches text_search / vector_search.
+async def resolve_notebook_scope(notebook_ids: List[str], owner_id: str) -> List[str]:
+    """Resolve a search scope to notebooks owned by ``owner_id``.
 
-    Every id must be a well-formed `notebook:<key>` id naming an existing
-    notebook: a typo would otherwise silently return an empty result set that
-    is indistinguishable from "no matches". Existence is checked with one query
-    for the whole list. Returns the ids unchanged (empty list = whole knowledge
-    base). Raises InvalidInputError for malformed ids, NotFoundError for
-    unknown notebooks.
+    An empty request scope means "the caller's notebooks" (the same rows as
+    :meth:`Notebook.get_all_for_owner`), never the whole knowledge base: in a
+    multi-user deployment a missing scope must not fall back to the global
+    corpus. A user with no notebooks therefore gets an empty scope and the
+    search returns no results.
+
+    Explicit ids keep the historical validation: every id must be a
+    well-formed ``notebook:<key>`` id. Existence is checked with one
+    owner-filtered query for the whole list, so a missing id, an id owned by
+    another account and an ownerless id are indistinguishable and raise the
+    same NotFoundError (the ownership contract: 404, never 403).
+
+    ``owner_id`` is bound with ``ensure_record_id`` because SurrealDB does not
+    compare a ``record<user>`` column against a plain string (see
+    ``api.ownership.owner_filter_id``).
+
+    Raises InvalidInputError for malformed ids or an empty owner, NotFoundError
+    for ids the caller does not own, DatabaseOperationError on a query failure.
     """
+    if not owner_id:
+        raise InvalidInputError("owner_id cannot be empty")
+
+    owner = ensure_record_id(owner_id)
+
     if not notebook_ids:
-        return []
+        try:
+            rows = await repo_query(
+                "SELECT VALUE id FROM notebook WHERE owner = $owner_id",
+                {"owner_id": owner},
+            )
+        except Exception as e:
+            # Same contract as text_search / vector_search: log the raw driver
+            # error here, surface a typed error to the API layer.
+            logger.error(f"Error resolving notebook scope: {str(e)}")
+            logger.exception(e)
+            raise DatabaseOperationError("Failed to resolve notebook scope")
+        # `SELECT VALUE` yields bare ids: RecordID objects from the driver (or
+        # a test double) and plain strings elsewhere. Normalise to the
+        # `table:key` form without `str(RecordID)`, which adds angle brackets
+        # around keys that are not plain identifiers.
+        return [
+            f"{row.table_name}:{row.id}" if isinstance(row, RecordID) else str(row)
+            for row in rows or []
+        ]
 
     # Only notebook ids are accepted: a source or note id would fail the typed
     # record<notebook> parameter inside SurrealDB instead of returning cleanly,
@@ -893,7 +928,8 @@ async def resolve_notebook_scope(notebook_ids: List[str]) -> List[str]:
 
     try:
         rows = await repo_query(
-            "SELECT id FROM notebook WHERE id IN $ids", {"ids": record_ids}
+            "SELECT id FROM notebook WHERE id IN $ids AND owner = $owner_id",
+            {"ids": record_ids, "owner_id": owner},
         )
     except Exception as e:
         # Same contract as text_search / vector_search: log the raw driver

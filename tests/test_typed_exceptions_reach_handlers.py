@@ -17,6 +17,7 @@ tests/test_error_message_sanitization.py); a regression case for that
 guarantee is included at the bottom.
 """
 
+from contextlib import ExitStack
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -144,7 +145,18 @@ CASES = [
     ids=[case[0] for case in CASES],
 )
 def test_configuration_error_maps_to_422(client, router, target, method, url, body):
-    with patch(target, new=AsyncMock(side_effect=_boom)):
+    with ExitStack() as stack:
+        if router == "search":
+            # The search endpoint resolves the caller's notebook scope before
+            # touching text_search; give it a scope so the mocked search is the
+            # call that raises (the scope resolver has its own error contract).
+            stack.enter_context(
+                patch(
+                    "api.routers.search.resolve_notebook_scope",
+                    new=AsyncMock(return_value=["notebook:1"]),
+                )
+            )
+        stack.enter_context(patch(target, new=AsyncMock(side_effect=_boom)))
         response = client.request(method, url, json=body)
 
     assert response.status_code == 422, (

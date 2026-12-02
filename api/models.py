@@ -89,7 +89,8 @@ class NotebookScopeMixin(BaseModel):
 
     Both `notebook_id` (single, the shape #574 proposed and existing clients
     already send) and `notebook_ids` (several) are accepted; `scope_notebook_ids`
-    merges them. An empty scope means the whole knowledge base.
+    merges them. An empty scope resolves to the caller's own notebooks at the
+    API layer, never to the whole knowledge base.
     """
 
     notebook_id: Optional[str] = Field(
