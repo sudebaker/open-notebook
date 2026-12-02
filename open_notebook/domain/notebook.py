@@ -363,7 +363,7 @@ class SourceInsight(OwnedObjectModel):
 
     @classmethod
     async def get_for_sources(
-        cls, source_ids: List[str]
+        cls, source_ids: List[str], owner_id: Optional[str] = None
     ) -> Dict[str, List["SourceInsight"]]:
         """
         Batch-fetch insights for many sources in a single query.
@@ -372,15 +372,24 @@ class SourceInsight(OwnedObjectModel):
         per source - fine for one source, but O(n) round trips (each paying
         its own connection setup - no pooling in the repository layer) when
         a caller loops over every source in a notebook.
+
+        ``owner_id=None`` keeps the historical unfiltered behaviour for
+        internal callers and unit tests; every API caller must pass the
+        authenticated user so one account's insights never leak into
+        another's context.
         """
         grouped: Dict[str, List[SourceInsight]] = {sid: [] for sid in source_ids if sid}
         if not grouped:
             return grouped
+        query = "SELECT * FROM source_insight WHERE source IN $source_ids"
+        params: Dict[str, Any] = {
+            "source_ids": [ensure_record_id(sid) for sid in grouped]
+        }
+        if owner_id:
+            query += " AND owner = $owner_id"
+            params["owner_id"] = ensure_record_id(owner_id)
         try:
-            result = await repo_query(
-                "SELECT * FROM source_insight WHERE source IN $source_ids",
-                {"source_ids": [ensure_record_id(sid) for sid in grouped]},
-            )
+            result = await repo_query(query, params)
         except Exception as e:
             logger.error(f"Error batch-fetching insights for sources: {str(e)}")
             logger.exception(e)
@@ -410,6 +419,9 @@ class SourceInsight(OwnedObjectModel):
             title=f"{self.insight_type} from source {source.title}",
             content=self.content,
             note_type="ai",
+            # An insight is derived from (and owned by the same account as)
+            # its source; the note must not fall out of that boundary.
+            owner=self.owner,
         )
         await note.save()
         if notebook_id:
@@ -559,14 +571,20 @@ class Source(OwnedObjectModel):
             logger.exception(e)
             raise DatabaseOperationError(f"Failed to count chunks for source: {str(e)}")
 
-    async def get_insights(self) -> List[SourceInsight]:
+    async def get_insights(self, owner_id: Optional[str] = None) -> List[SourceInsight]:
+        """Fetch this source's insights, optionally scoped to one owner.
+
+        ``owner_id=None`` keeps the historical unfiltered behaviour for
+        internal callers and unit tests; every API caller must pass the
+        authenticated user.
+        """
+        query = "SELECT * FROM source_insight WHERE source=$id"
+        params: Dict[str, Any] = {"id": ensure_record_id(self.id)}
+        if owner_id:
+            query += " AND owner = $owner_id"
+            params["owner_id"] = ensure_record_id(owner_id)
         try:
-            result = await repo_query(
-                """
-                SELECT * FROM source_insight WHERE source=$id
-                """,
-                {"id": ensure_record_id(self.id)},
-            )
+            result = await repo_query(query, params)
             return [SourceInsight(**insight) for insight in result]
         except Exception as e:
             logger.error(f"Error fetching insights for source {self.id}: {str(e)}")
@@ -625,7 +643,9 @@ class Source(OwnedObjectModel):
             logger.exception(e)
             raise DatabaseOperationError(e)
 
-    async def add_insight(self, insight_type: str, content: str) -> str:
+    async def add_insight(
+        self, insight_type: str, content: str, user_id: Optional[str] = None
+    ) -> str:
         """
         Submit insight creation as an async command (fire-and-forget).
 
@@ -640,6 +660,11 @@ class Source(OwnedObjectModel):
         Args:
             insight_type: Type/category of the insight
             content: The insight content text
+            user_id: Owner to stamp on the insight. The worker currently runs
+                without an authenticated user, so callers inside commands leave
+                it unset and the create_insight command inherits the source's
+                owner instead. TODO(Task 14): require the job user once the
+                worker carries one.
 
         Returns:
             command_id for optional tracking
@@ -667,6 +692,7 @@ class Source(OwnedObjectModel):
                     "source_id": str(self.id),
                     "insight_type": insight_type,
                     "content": content,
+                    "user_id": user_id,
                 },
             )
             logger.info(

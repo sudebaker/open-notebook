@@ -1,10 +1,13 @@
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from loguru import logger
 
+from api.auth import get_current_user
 from api.models import NoteCreate, NoteResponse, NoteUpdate
-from open_notebook.domain.notebook import Note
+from api.ownership import get_owned_or_404
+from open_notebook.domain.notebook import Note, Notebook
+from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     InvalidInputError,
     NotFoundError,
@@ -17,18 +20,20 @@ router = APIRouter()
 @router.get("/notes", response_model=List[NoteResponse])
 async def get_notes(
     notebook_id: Optional[str] = Query(None, description="Filter by notebook ID"),
+    current_user: User = Depends(get_current_user),
 ):
-    """Get all notes with optional notebook filtering."""
+    """Get the caller's notes with optional notebook filtering."""
     try:
         if notebook_id:
-            # Get notes for a specific notebook
-            from open_notebook.domain.notebook import Notebook
-
-            notebook = await Notebook.get(notebook_id)
+            # A notebook the caller cannot see is indistinguishable from a
+            # missing one (404).
+            notebook = await get_owned_or_404(Notebook, notebook_id, current_user)
             notes = await notebook.get_notes()
         else:
-            # Get all notes
-            notes = await Note.get_all(order_by="updated desc")
+            # Scope in SQL: no Python post-filtering of the whole table.
+            notes = await Note.get_all_for_owner(
+                current_user.id or "", order_by="updated desc"
+            )
 
         return [
             NoteResponse(
@@ -53,8 +58,11 @@ async def get_notes(
 
 
 @router.post("/notes", response_model=NoteResponse)
-async def create_note(note_data: NoteCreate):
-    """Create a new note."""
+async def create_note(
+    note_data: NoteCreate,
+    current_user: User = Depends(get_current_user),
+):
+    """Create a new note owned by the caller."""
     try:
         # Auto-generate title if not provided and it's an AI note
         title = note_data.title
@@ -85,15 +93,17 @@ async def create_note(note_data: NoteCreate):
             title=title,
             content=note_data.content,
             note_type=note_type,
+            owner=current_user.id,
         )
+
+        # Add to notebook if specified. Check ownership before saving so a
+        # foreign notebook never leaves an orphan note behind.
+        if note_data.notebook_id:
+            await get_owned_or_404(Notebook, note_data.notebook_id, current_user)
+
         command_id = await new_note.save()
 
-        # Add to notebook if specified
         if note_data.notebook_id:
-            from open_notebook.domain.notebook import Notebook
-
-            # Verify the notebook exists (raises NotFoundError -> 404)
-            await Notebook.get(note_data.notebook_id)
             await new_note.add_to_notebook(note_data.notebook_id)
 
         return NoteResponse(
@@ -119,10 +129,10 @@ async def create_note(note_data: NoteCreate):
 
 
 @router.get("/notes/{note_id}", response_model=NoteResponse)
-async def get_note(note_id: str):
-    """Get a specific note by ID."""
+async def get_note(note_id: str, current_user: User = Depends(get_current_user)):
+    """Get a specific note if the caller owns it."""
     try:
-        note = await Note.get(note_id)
+        note = await get_owned_or_404(Note, note_id, current_user)
 
         return NoteResponse(
             id=note.id or "",
@@ -144,10 +154,14 @@ async def get_note(note_id: str):
 
 
 @router.put("/notes/{note_id}", response_model=NoteResponse)
-async def update_note(note_id: str, note_update: NoteUpdate):
-    """Update a note."""
+async def update_note(
+    note_id: str,
+    note_update: NoteUpdate,
+    current_user: User = Depends(get_current_user),
+):
+    """Update a note owned by the caller."""
     try:
-        note = await Note.get(note_id)
+        note = await get_owned_or_404(Note, note_id, current_user)
 
         # Update only provided fields
         if note_update.title is not None:
@@ -187,10 +201,10 @@ async def update_note(note_id: str, note_update: NoteUpdate):
 
 
 @router.delete("/notes/{note_id}")
-async def delete_note(note_id: str):
-    """Delete a note."""
+async def delete_note(note_id: str, current_user: User = Depends(get_current_user)):
+    """Delete a note owned by the caller."""
     try:
-        note = await Note.get(note_id)
+        note = await get_owned_or_404(Note, note_id, current_user)
 
         await note.delete()
 

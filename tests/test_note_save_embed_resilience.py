@@ -104,7 +104,7 @@ class TestEmbeddingEndpointNoteBranch:
     """api/routers/embedding.py: POST /api/embed with item_type=note."""
 
     def test_returns_500_when_submission_fails_with_content(self, client):
-        note = Note(title="Test", content="some content")
+        note = Note(title="Test", content="some content", owner="user:test")
         object.__setattr__(note, "id", "note:abc123")
 
         with (
@@ -128,7 +128,7 @@ class TestEmbeddingEndpointNoteBranch:
         assert response.json()["detail"] == "Failed to submit note embedding job"
 
     def test_succeeds_when_submission_works(self, client):
-        note = Note(title="Test", content="some content")
+        note = Note(title="Test", content="some content", owner="user:test")
         object.__setattr__(note, "id", "note:abc123")
 
         with (
@@ -156,7 +156,7 @@ class TestEmbeddingEndpointNoteBranch:
     def test_succeeds_with_no_command_id_when_note_has_no_content(self, client):
         """A content-less note has nothing to embed - save() correctly
         returns None, and that must NOT be treated as a submission failure."""
-        note = Note(title="Test", content=None)
+        note = Note(title="Test", content=None, owner="user:test")
         object.__setattr__(note, "id", "note:abc123")
 
         with (

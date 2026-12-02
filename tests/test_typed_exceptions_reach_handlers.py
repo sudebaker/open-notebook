@@ -56,7 +56,7 @@ CASES = [
     ),
     ("sources", "api.routers.sources.repo_query", "GET", "/api/sources", None),
     ("notebooks", "api.routers.notebooks.repo_query", "GET", "/api/notebooks", None),
-    ("notes", "api.routers.notes.Note.get_all", "GET", "/api/notes", None),
+    ("notes", "api.routers.notes.Note.get_all_for_owner", "GET", "/api/notes", None),
     ("models", "api.routers.models.Model.get_all", "GET", "/api/models", None),
     (
         "commands",

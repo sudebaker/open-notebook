@@ -53,6 +53,7 @@ class TestSourcesRouterDoesNotLeakExceptionText:
 
     def test_get_source_insights_failure_returns_generic_message(self, client):
         mock_source = AsyncMock()
+        mock_source.owner = "user:test"
         mock_source.get_insights = AsyncMock(side_effect=RuntimeError(SECRET))
 
         with patch(

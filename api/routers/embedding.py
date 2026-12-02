@@ -1,21 +1,26 @@
-from fastapi import APIRouter, HTTPException
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 
+from api.auth import get_current_user
 from api.command_service import CommandService
 from api.models import EmbedRequest, EmbedResponse
+from api.ownership import get_owned_or_404
 from open_notebook.ai.models import model_manager
 from open_notebook.domain.notebook import Note, Source
-from open_notebook.exceptions import (
-    NotFoundError,
-    OpenNotebookError,
-)
+from open_notebook.domain.user import User
+from open_notebook.exceptions import OpenNotebookError
 
 router = APIRouter()
 
 
 @router.post("/embed", response_model=EmbedResponse)
-async def embed_content(embed_request: EmbedRequest):
-    """Embed content for vector search."""
+async def embed_content(
+    embed_request: EmbedRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Embed content for vector search, if the caller owns the item."""
     try:
         # Check if embedding model is available
         if not await model_manager.get_embedding_model():
@@ -33,6 +38,16 @@ async def embed_content(embed_request: EmbedRequest):
                 status_code=400, detail="Item type must be either 'source' or 'note'"
             )
 
+        # Resolve the target through the ownership check before any job is
+        # queued: a foreign item is a 404 exactly like a missing one, and the
+        # caller's id must reach the command the job runs.
+        source_item: Optional[Source] = None
+        note_item: Optional[Note] = None
+        if item_type == "source":
+            source_item = await get_owned_or_404(Source, item_id, current_user)
+        else:
+            note_item = await get_owned_or_404(Note, item_id, current_user)
+
         # Branch based on processing mode
         if embed_request.async_processing:
             # ASYNC PATH: Submit command for background processing
@@ -45,10 +60,16 @@ async def embed_content(embed_request: EmbedRequest):
                 # Submit type-specific command
                 if item_type == "source":
                     command_name = "embed_source"
-                    command_input = {"source_id": item_id}
+                    command_input = {
+                        "source_id": item_id,
+                        "user_id": current_user.id,
+                    }
                 else:  # note
                     command_name = "embed_note"
-                    command_input = {"note_id": item_id}
+                    command_input = {
+                        "note_id": item_id,
+                        "user_id": current_user.id,
+                    }
 
                 command_id = await CommandService.submit_command_job(
                     "open_notebook",
@@ -84,16 +105,12 @@ async def embed_content(embed_request: EmbedRequest):
             command_id = None
 
             # Get the item and submit embedding job
-            if item_type == "source":
-                source_item = await Source.get(item_id)
-
+            if source_item is not None:
                 # Submit embed_source job (returns command_id for tracking)
                 command_id = await source_item.vectorize()
                 message = "Source embedding job submitted"
 
-            elif item_type == "note":
-                note_item = await Note.get(item_id)
-
+            elif note_item is not None:
                 # Note.save() internally submits embed_note command and
                 # returns command_id. Unlike Source.vectorize(), save()'s
                 # embed submission is best-effort (a hiccup there shouldn't
@@ -118,10 +135,6 @@ async def embed_content(embed_request: EmbedRequest):
 
     except HTTPException:
         raise
-    except NotFoundError:
-        raise HTTPException(
-            status_code=404, detail=f"{embed_request.item_type} not found"
-        )
     except OpenNotebookError:
         raise
     except Exception as e:

@@ -167,6 +167,9 @@ class CreateInsightInput(CommandInput):
     source_id: str
     insight_type: str
     content: str
+    # TODO(Task 14): the worker runs without an authenticated user today, so
+    # the command falls back to the source's owner when this is unset.
+    user_id: Optional[str] = None
 
 
 class CreateInsightOutput(CommandOutput):
@@ -197,6 +200,9 @@ class EmbedInsightInput(CommandInput):
     """Input for embedding a single source insight."""
 
     insight_id: str
+    # TODO(Task 14): optional until the worker carries the job user; embedding
+    # only needs the record itself today.
+    user_id: Optional[str] = None
 
 
 class EmbedInsightOutput(CommandOutput):
@@ -461,19 +467,29 @@ async def create_insight_command(
             f"type={input_data.insight_type}"
         )
 
-        # 1. Create insight record in database
+        # 1. Create insight record in database. The insight belongs to the same
+        # account as its source: use the caller's id when present, otherwise
+        # inherit the source's owner (jobs run without an authenticated user
+        # until Task 14).
+        owner = input_data.user_id
+        if not owner:
+            source = await Source.get(input_data.source_id)
+            owner = str(source.owner) if source.owner else None
+
         result = await repo_query(
             """
             CREATE source_insight CONTENT {
                 "source": $source_id,
                 "insight_type": $insight_type,
-                "content": $content
+                "content": $content,
+                "owner": IF $owner != NONE THEN type::record($owner) ELSE NONE END
             };
             """,
             {
                 "source_id": ensure_record_id(input_data.source_id),
                 "insight_type": input_data.insight_type,
                 "content": input_data.content,
+                "owner": owner,
             },
         )
 
@@ -488,7 +504,7 @@ async def create_insight_command(
         submit_command(
             "open_notebook",
             "embed_insight",
-            {"insight_id": insight_id},
+            {"insight_id": insight_id, "user_id": input_data.user_id},
         )
         logger.debug(f"Submitted embed_insight command for {insight_id}")
 

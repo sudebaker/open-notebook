@@ -1363,15 +1363,13 @@ async def delete_source(
 @router.get("/sources/{source_id}/insights", response_model=List[SourceInsightResponse])
 async def get_source_insights(
     source_id: str,
-    current_user: User = Depends(get_current_user),  # noqa: ARG001 - Task 10
+    current_user: User = Depends(get_current_user),
 ):
-    """Get all insights for a specific source."""
+    """Get all insights for a source owned by the caller."""
     try:
-        source = await Source.get(source_id)
-        if not source:
-            raise HTTPException(status_code=404, detail="Source not found")
+        source = await get_owned_or_404(Source, source_id, current_user)
 
-        insights = await source.get_insights()
+        insights = await source.get_insights(owner_id=current_user.id)
         return [
             SourceInsightResponse(
                 id=insight.id or "",
@@ -1400,7 +1398,7 @@ async def get_source_insights(
 async def create_source_insight(
     source_id: str,
     request: CreateSourceInsightRequest,
-    current_user: User = Depends(get_current_user),  # noqa: ARG001 - Task 10
+    current_user: User = Depends(get_current_user),
 ):
     """
     Start insight generation for a source by running a transformation.
@@ -1410,10 +1408,9 @@ async def create_source_insight(
     Poll GET /sources/{source_id}/insights to see when the insight is ready.
     """
     try:
-        # Validate source exists
-        source = await Source.get(source_id)
-        if not source:
-            raise HTTPException(status_code=404, detail="Source not found")
+        # A source the caller cannot see is indistinguishable from a missing
+        # one (404), and no job is queued for it.
+        source = await get_owned_or_404(Source, source_id, current_user)
 
         # Don't queue a transformation the model can only answer by inventing
         # content (e.g. a link that failed to fetch).
@@ -1425,13 +1422,15 @@ async def create_source_insight(
         if not transformation:
             raise HTTPException(status_code=404, detail="Transformation not found")
 
-        # Submit transformation as background job (fire-and-forget)
+        # Submit transformation as background job (fire-and-forget). The job
+        # carries the caller so the created insight stays inside their account.
         command_id = submit_command(
             "open_notebook",
             "run_transformation",
             {
                 "source_id": source_id,
                 "transformation_id": request.transformation_id,
+                "user_id": current_user.id,
             },
         )
         logger.info(
