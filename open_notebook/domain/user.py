@@ -184,8 +184,10 @@ class Session(ObjectModel):
                 return
 
         expires_at = now + timedelta(days=SESSION_TTL_DAYS)
+        # ``UPDATE ONLY`` never creates the target: a session deleted between
+        # lookup and touch would otherwise leave a skeleton row behind.
         await repo_query(
-            "UPDATE $id SET last_seen_at = time::now(), expires_at = $expires_at;",
+            "UPDATE ONLY $id SET last_seen_at = time::now(), expires_at = $expires_at;",
             {"id": ensure_record_id(self.id), "expires_at": expires_at},
         )
         self.last_seen_at = now

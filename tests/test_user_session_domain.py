@@ -133,6 +133,7 @@ async def test_touch_extends_expiry_and_is_noop_inside_interval():
         await stale.touch()
     query.assert_awaited_once()
     sql, params = query.await_args.args
+    assert "UPDATE ONLY" in sql
     assert "expires_at" in sql
 
     expected_expiry = datetime.now(timezone.utc) + timedelta(days=SESSION_TTL_DAYS)
