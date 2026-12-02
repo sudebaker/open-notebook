@@ -33,8 +33,20 @@ def hash_session_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _as_utc(value: datetime) -> datetime:
+    """Treat a naive datetime as UTC so comparisons never mix awareness."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
 class User(ObjectModel):
-    """A local account. Passwords are stored only as an encoded slow hash."""
+    """A local account. Passwords are stored only as an encoded slow hash.
+
+    ``ObjectModel`` does not enable ``validate_assignment``, so the username
+    validator runs on construction/validation only; assigning to
+    ``user.username`` afterwards is not re-normalised.
+    """
 
     table_name: ClassVar[str] = "user"
     nullable_fields: ClassVar[set[str]] = set()
@@ -47,7 +59,10 @@ class User(ObjectModel):
     @field_validator("username")
     @classmethod
     def normalize_username_field(cls, value: str) -> str:
-        return normalize_username(value)
+        normalized = normalize_username(value)
+        if not normalized:
+            raise ValueError("username cannot be empty")
+        return normalized
 
     @classmethod
     async def get_by_username(cls, username: str) -> Optional["User"]:
@@ -62,13 +77,16 @@ class User(ObjectModel):
 
     @classmethod
     async def has_any(cls) -> bool:
-        """True when at least one account exists, used to gate first-run setup."""
+        """True when at least one account exists, used to gate first-run setup.
+
+        An unexpected result shape raises instead of reading as "no accounts":
+        this value decides whether first-run setup is open, so it must fail
+        closed rather than silently re-enable account creation.
+        """
         rows = await repo_query("SELECT VALUE count() FROM user GROUP ALL")
         if not rows:
             return False
-        first = rows[0]
-        count = first.get("count", 0) if isinstance(first, dict) else first
-        return bool(count)
+        return int(rows[0]["count"]) > 0
 
     def check_password(self, password: str) -> bool:
         """Check a plaintext password against this account's stored hash."""
@@ -117,30 +135,42 @@ class Session(ObjectModel):
 
     @classmethod
     async def get_by_token(cls, token: str) -> Optional["Session"]:
-        """Look up a session by its raw token, or return None."""
+        """Look up a live session by its raw token, or return None.
+
+        An expired token is treated exactly like an unknown one: the session
+        does not exist. Expiry is filtered in the query and re-checked on the
+        returned row so the model keeps that invariant on its own.
+        """
         rows = await repo_query(
-            "SELECT * FROM session WHERE token_hash = $token_hash LIMIT 1",
+            "SELECT * FROM session WHERE token_hash = $token_hash"
+            " AND expires_at > time::now() LIMIT 1",
             {"token_hash": hash_session_token(token)},
         )
         if not rows:
             return None
-        return cls(**rows[0])
+        session = cls(**rows[0])
+        if _as_utc(session.expires_at) <= datetime.now(timezone.utc):
+            return None
+        return session
 
     async def touch(self) -> None:
         """Slide the expiry forward at most once per touch interval.
 
         Bumping on every request would write to the database for every call, so
-        a session touched less than SESSION_TOUCH_INTERVAL_SECONDS ago is left
-        alone.
+        a live session touched less than SESSION_TOUCH_INTERVAL_SECONDS ago is
+        left alone. An already-expired session is revoked instead of extended:
+        the TTL is enforced here, not only at lookup time.
         """
         if self.id is None:
             return
 
         now = datetime.now(timezone.utc)
+        if _as_utc(self.expires_at) <= now:
+            await self.revoke()
+            return
+
         if self.last_seen_at is not None:
-            last_seen_at = self.last_seen_at
-            if last_seen_at.tzinfo is None:
-                last_seen_at = last_seen_at.replace(tzinfo=timezone.utc)
+            last_seen_at = _as_utc(self.last_seen_at)
             if (now - last_seen_at).total_seconds() < SESSION_TOUCH_INTERVAL_SECONDS:
                 return
 
