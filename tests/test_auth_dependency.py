@@ -15,7 +15,7 @@ from api.auth import (
     invalidate_user_sessions,
     require_admin,
 )
-from open_notebook.domain.user import Session, User
+from open_notebook.domain.user import Session, User, hash_session_token
 
 
 def _request(token: str | None = "raw-token") -> Request:
@@ -81,6 +81,37 @@ async def test_valid_token_returns_user_and_caches_lookup():
 
 
 @pytest.mark.asyncio
+async def test_cache_is_keyed_by_the_token_digest():
+    import api.auth as auth_module
+
+    with (
+        patch("api.auth.Session.get_by_token", AsyncMock(return_value=_session())),
+        patch("api.auth.User.get", AsyncMock(return_value=_user())),
+    ):
+        await get_current_user(_request())
+
+    assert "raw-token" not in auth_module._session_cache
+    assert hash_session_token("raw-token") in auth_module._session_cache
+
+
+@pytest.mark.asyncio
+async def test_expired_cache_entries_are_pruned_on_lookup():
+    import api.auth as auth_module
+
+    with patch.object(
+        auth_module,
+        "_session_cache",
+        {"stale-digest": ("user:1", 0.0), "live-digest": ("user:2", 10**12)},
+    ):
+        with patch("api.auth.Session.get_by_token", AsyncMock(return_value=None)):
+            with pytest.raises(HTTPException):
+                await get_current_user(_request())
+
+        assert "stale-digest" not in auth_module._session_cache
+        assert "live-digest" in auth_module._session_cache
+
+
+@pytest.mark.asyncio
 async def test_cache_entry_is_bounded_by_the_ttl():
     import api.auth as auth_module
 
@@ -91,13 +122,14 @@ async def test_cache_entry_is_bounded_by_the_ttl():
         patch("api.auth.User.get", AsyncMock(return_value=_user())),
     ):
         await get_current_user(_request())
-        cached_user_id, expiry = auth_module._session_cache["raw-token"]
+        key = hash_session_token("raw-token")
+        cached_user_id, expiry = auth_module._session_cache[key]
         assert expiry > 0
         assert SESSION_CACHE_TTL_SECONDS == 30
 
         # Move the cached entry past its deadline: the next call must ask the
         # database again, so a revocation cannot hide behind the cache.
-        auth_module._session_cache["raw-token"] = (cached_user_id, 0.0)
+        auth_module._session_cache[key] = (cached_user_id, 0.0)
         await get_current_user(_request())
 
     assert lookup.await_count == 2
@@ -115,7 +147,7 @@ async def test_cache_never_outlives_the_session():
     ):
         await get_current_user(_request())
 
-    _, cached_expiry = auth_module._session_cache["raw-token"]
+    _, cached_expiry = auth_module._session_cache[hash_session_token("raw-token")]
     assert cached_expiry <= 100.0 + 5.0
 
 
@@ -142,9 +174,10 @@ async def test_disabled_user_raises_401():
 def test_logout_invalidation_clears_cached_token():
     import api.auth as auth_module
 
-    with patch.object(auth_module, "_session_cache", {"raw-token": ("user:1", 10**12)}):
+    key = hash_session_token("raw-token")
+    with patch.object(auth_module, "_session_cache", {key: ("user:1", 10**12)}):
         auth_module.invalidate_session("raw-token")
-        assert "raw-token" not in auth_module._session_cache
+        assert key not in auth_module._session_cache
 
 
 def test_user_invalidation_clears_only_that_users_tokens():

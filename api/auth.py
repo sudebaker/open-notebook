@@ -14,7 +14,7 @@ from typing import Optional
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from open_notebook.domain.user import Session, User
+from open_notebook.domain.user import Session, User, hash_session_token
 from open_notebook.exceptions import NotFoundError
 
 _bearer_scheme = HTTPBearer(auto_error=False)
@@ -29,8 +29,9 @@ _ADMIN_REQUIRED_DETAIL = "Admin access required"
 # process that performed the action.
 SESSION_CACHE_TTL_SECONDS: int = 30
 
-# Raw token -> (owning user id, monotonic expiry). The raw token in memory is
-# the same value the client just sent, never a persisted copy.
+# Token digest -> (owning user id, monotonic expiry). Keying by the SHA-256
+# digest means the process never holds the bearer token itself, mirroring what
+# the database stores: a heap dump exposes no replayable credential.
 _session_cache: dict[str, tuple[str, float]] = {}
 
 
@@ -43,19 +44,27 @@ def _unauthorized(detail: str = _UNAUTHORIZED_DETAIL) -> HTTPException:
     )
 
 
+def _prune_expired_sessions(now: float) -> None:
+    """Remove cache entries whose trust window has elapsed."""
+    for digest in [
+        digest for digest, (_, expiry) in _session_cache.items() if expiry <= now
+    ]:
+        _session_cache.pop(digest, None)
+
+
 def invalidate_session(token: str) -> None:
     """Drop one token from the in-process cache (used on logout/revocation)."""
-    _session_cache.pop(token, None)
+    _session_cache.pop(hash_session_token(token), None)
 
 
 def invalidate_user_sessions(user_id: str) -> None:
     """Drop every cached token owned by ``user_id`` (used on account revocation)."""
-    for token in [
-        token
-        for token, (cached_user_id, _) in _session_cache.items()
+    for digest in [
+        digest
+        for digest, (cached_user_id, _) in _session_cache.items()
         if cached_user_id == user_id
     ]:
-        _session_cache.pop(token, None)
+        _session_cache.pop(digest, None)
 
 
 def clear_session_cache() -> None:
@@ -94,8 +103,12 @@ async def get_current_user(request: Request) -> User:
         raise _unauthorized()
 
     token = credentials.credentials
-    cached = _session_cache.get(token)
-    if cached is not None and cached[1] > time.monotonic():
+    token_digest = hash_session_token(token)
+    now_monotonic = time.monotonic()
+    _prune_expired_sessions(now_monotonic)
+
+    cached = _session_cache.get(token_digest)
+    if cached is not None and cached[1] > now_monotonic:
         return await _active_user(cached[0])
 
     session = await Session.get_by_token(token)
@@ -117,10 +130,9 @@ async def get_current_user(request: Request) -> User:
         # Never cache a token past the session's own expiry, even when that
         # expiry falls inside the normal 30-second window.
         cache_seconds = min(float(SESSION_CACHE_TTL_SECONDS), seconds_until_expiry)
-        _session_cache[token] = (
-            user.id,
-            time.monotonic() + cache_seconds,
-        )
+        now_monotonic = time.monotonic()
+        _prune_expired_sessions(now_monotonic)
+        _session_cache[token_digest] = (user.id, now_monotonic + cache_seconds)
 
     return user
 
