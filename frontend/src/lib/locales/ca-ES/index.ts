@@ -211,6 +211,8 @@ export const caES = {
     passwordTooShort: "La contrasenya ha de tenir almenys 8 caràcters.",
     confirmPassword: "Confirma la contrasenya",
     passwordsDoNotMatch: "Les contrasenyes no coincideixen.",
+    usernameInvalid: "El nom d'usuari ha de tenir entre 3 i 64 caràcters i pot contenir lletres minúscules, xifres, punts, guions baixos i guions.",
+    tooManyAttempts: "Massa intents d'inici de sessió. Torna-ho a provar més tard.",
   },
   navigation: {
     collect: "Recull",

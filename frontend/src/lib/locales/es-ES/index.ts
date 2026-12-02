@@ -211,6 +211,8 @@ export const esES = {
     passwordTooShort: "La contraseña debe tener al menos 8 caracteres.",
     confirmPassword: "Confirmar contraseña",
     passwordsDoNotMatch: "Las contraseñas no coinciden.",
+    usernameInvalid: "El nombre de usuario debe tener entre 3 y 64 caracteres y puede contener letras minúsculas, dígitos, puntos, guiones bajos y guiones.",
+    tooManyAttempts: "Demasiados intentos de inicio de sesión. Inténtalo de nuevo más tarde.",
   },
   navigation: {
     collect: "Recopilar",

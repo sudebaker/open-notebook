@@ -211,6 +211,8 @@ export const trTR = {
     passwordTooShort: "Şifre en az 8 karakter olmalıdır.",
     confirmPassword: "Şifreyi onayla",
     passwordsDoNotMatch: "Şifreler eşleşmiyor.",
+    usernameInvalid: "Kullanıcı adı 3-64 karakter olmalı ve küçük harfler, rakamlar, noktalar, alt çizgiler ve tireler içerebilir.",
+    tooManyAttempts: "Çok fazla giriş denemesi. Lütfen daha sonra tekrar deneyin.",
   },
   navigation: {
     collect: "Topla",

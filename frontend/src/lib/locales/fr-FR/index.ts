@@ -211,6 +211,8 @@ export const frFR = {
     passwordTooShort: "Le mot de passe doit contenir au moins 8 caractères.",
     confirmPassword: "Confirmer le mot de passe",
     passwordsDoNotMatch: "Les mots de passe ne correspondent pas.",
+    usernameInvalid: "Le nom d'utilisateur doit contenir entre 3 et 64 caractères et peut inclure des lettres minuscules, des chiffres, des points, des traits de soulignement et des traits d'union.",
+    tooManyAttempts: "Trop de tentatives de connexion. Veuillez réessayer plus tard.",
   },
   navigation: {
     collect: "Collecter",

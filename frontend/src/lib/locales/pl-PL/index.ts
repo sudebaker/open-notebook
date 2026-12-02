@@ -211,6 +211,8 @@ export const plPL = {
     passwordTooShort: "Hasło musi mieć co najmniej 8 znaków.",
     confirmPassword: "Potwierdź hasło",
     passwordsDoNotMatch: "Hasła nie są zgodne.",
+    usernameInvalid: "Nazwa użytkownika musi mieć od 3 do 64 znaków i może zawierać małe litery, cyfry, kropki, podkreślenia i myślniki.",
+    tooManyAttempts: "Zbyt wiele prób logowania. Spróbuj ponownie później.",
   },
   navigation: {
     collect: "Zbieraj",

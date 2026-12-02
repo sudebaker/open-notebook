@@ -209,6 +209,8 @@ export const enUS = {
     passwordTooShort: "Password must be at least 8 characters.",
     confirmPassword: "Confirm password",
     passwordsDoNotMatch: "Passwords do not match.",
+    usernameInvalid: "Username must be 3-64 characters and may contain lowercase letters, digits, dots, underscores and hyphens.",
+    tooManyAttempts: "Too many login attempts. Please try again later.",
   },
   navigation: {
     collect: "Collect",

@@ -214,6 +214,8 @@ export const deDE = {
     passwordTooShort: "Das Passwort muss mindestens 8 Zeichen lang sein.",
     confirmPassword: "Passwort bestätigen",
     passwordsDoNotMatch: "Die Passwörter stimmen nicht überein.",
+    usernameInvalid: "Der Benutzername muss 3-64 Zeichen lang sein und darf Kleinbuchstaben, Ziffern, Punkte, Unterstriche und Bindestriche enthalten.",
+    tooManyAttempts: "Zu viele Anmeldeversuche. Bitte versuche es später erneut.",
   },
   navigation: {
     collect: "Sammeln",

@@ -211,6 +211,8 @@ export const zhTW = {
     passwordTooShort: "密碼必須至少為 8 個字元。",
     confirmPassword: "確認密碼",
     passwordsDoNotMatch: "密碼不一致。",
+    usernameInvalid: "使用者名稱必須為 3-64 個字元，可包含小寫字母、數字、點、底線和連字號。",
+    tooManyAttempts: "登入嘗試次數過多，請稍後再試。",
   },
   navigation: {
     collect: "採集",

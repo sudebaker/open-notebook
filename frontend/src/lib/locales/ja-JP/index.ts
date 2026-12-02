@@ -211,6 +211,8 @@ export const jaJP = {
     passwordTooShort: "パスワードは8文字以上である必要があります。",
     confirmPassword: "パスワードの確認",
     passwordsDoNotMatch: "パスワードが一致しません。",
+    usernameInvalid: "ユーザー名は3〜64文字で、小文字、数字、ピリオド、アンダースコア、ハイフンを使用できます。",
+    tooManyAttempts: "ログイン試行回数が多すぎます。しばらくしてからもう一度お試しください。",
   },
   navigation: {
     collect: "収集",

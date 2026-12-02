@@ -10,6 +10,7 @@ import { useTranslation } from '@/lib/hooks/use-translation'
 
 // Must match the backend account policy (api/setup_service.py).
 const MIN_PASSWORD_LENGTH = 8
+const USERNAME_PATTERN = /^[a-z0-9_.-]{3,64}$/
 
 export function SetupForm() {
   const { t } = useTranslation()
@@ -26,6 +27,13 @@ export function SetupForm() {
     e.preventDefault()
     setValidationError(null)
 
+    // The backend trims and lowercases usernames before applying this policy.
+    const normalizedUsername = username.trim().toLowerCase()
+    if (!USERNAME_PATTERN.test(normalizedUsername)) {
+      setValidationError('auth.usernameInvalid')
+      return
+    }
+
     if (password.length < MIN_PASSWORD_LENGTH) {
       setValidationError('auth.passwordTooShort')
       return
@@ -37,7 +45,7 @@ export function SetupForm() {
     }
 
     try {
-      await setup(token, username, password)
+      await setup(token.trim(), username.trim(), password)
     } catch (error) {
       console.error('Unhandled error during setup:', error)
       // The auth store handles the expected failures; this catches the rest.
@@ -58,7 +66,7 @@ export function SetupForm() {
             <div>
               <Input
                 type="text"
-                autoComplete="one-time-code"
+                autoComplete="off"
                 aria-label={t('auth.setupToken')}
                 placeholder={t('auth.setupTokenPlaceholder')}
                 value={token}

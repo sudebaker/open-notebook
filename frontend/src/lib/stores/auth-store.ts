@@ -41,8 +41,8 @@ interface AuthState {
 // itself has no access to the translation hook.
 const INVALID_CREDENTIALS = 'auth.invalidCredentials'
 const SETUP_TOKEN_INVALID = 'auth.setupTokenInvalid'
-const PASSWORD_TOO_SHORT = 'auth.passwordTooShort'
 const CONNECTION_ERROR = 'auth.connectErrorHint'
+const TOO_MANY_ATTEMPTS = 'auth.tooManyAttempts'
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -121,11 +121,13 @@ export const useAuthStore = create<AuthState>()(
           })
 
           if (!response.ok) {
-            // Deliberately generic: unknown user, wrong password and disabled
-            // accounts all look the same to the client.
+            // Deliberately generic for credential failures: unknown user,
+            // wrong password and disabled accounts all look the same to the
+            // client. Rate limiting is safe to name because it does not reveal
+            // whether the account exists.
             set({
               isLoading: false,
-              error: INVALID_CREDENTIALS,
+              error: response.status === 429 ? TOO_MANY_ATTEMPTS : INVALID_CREDENTIALS,
               isAuthenticated: false,
               token: null,
               user: null,
@@ -171,12 +173,13 @@ export const useAuthStore = create<AuthState>()(
           })
 
           if (!response.ok) {
+            // 400 covers both username-policy and password-policy failures;
+            // SetupForm validates both client-side, so the API's 400 is
+            // surfaced only as a generic error.
             const errorKey =
               response.status === 403 || response.status === 409
                 ? SETUP_TOKEN_INVALID
-                : response.status === 400
-                  ? PASSWORD_TOO_SHORT
-                  : 'common.error'
+                : 'common.error'
             set({
               isLoading: false,
               error: errorKey,
@@ -272,6 +275,15 @@ export const useAuthStore = create<AuthState>()(
           })
 
           if (response.ok) {
+            // A logout (or a newer login) may have replaced the session while
+            // this request was in flight. Never resurrect a session that is no
+            // longer in the store.
+            const currentToken = get().token
+            if (!currentToken || currentToken !== token) {
+              set({ isCheckingAuth: false })
+              return false
+            }
+
             const user = (await response.json()) as AuthUser
             set({
               isAuthenticated: true,

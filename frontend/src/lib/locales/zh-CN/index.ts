@@ -211,6 +211,8 @@ export const zhCN = {
     passwordTooShort: "密码必须至少为 8 个字符。",
     confirmPassword: "确认密码",
     passwordsDoNotMatch: "密码不一致。",
+    usernameInvalid: "用户名必须为 3-64 个字符，可包含小写字母、数字、点、下划线和连字符。",
+    tooManyAttempts: "登录尝试次数过多，请稍后再试。",
   },
   navigation: {
     collect: "采集",

@@ -211,6 +211,8 @@ export const itIT = {
     passwordTooShort: "La password deve contenere almeno 8 caratteri.",
     confirmPassword: "Conferma password",
     passwordsDoNotMatch: "Le password non corrispondono.",
+    usernameInvalid: "Il nome utente deve contenere da 3 a 64 caratteri e può includere lettere minuscole, cifre, punti, trattini bassi e trattini.",
+    tooManyAttempts: "Troppi tentativi di accesso. Riprova più tardi.",
   },
   navigation: {
     collect: "Raccogli",

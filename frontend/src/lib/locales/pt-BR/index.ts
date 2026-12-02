@@ -211,6 +211,8 @@ export const ptBR = {
     passwordTooShort: "A senha deve ter pelo menos 8 caracteres.",
     confirmPassword: "Confirmar senha",
     passwordsDoNotMatch: "As senhas não coincidem.",
+    usernameInvalid: "O nome de usuário deve ter entre 3 e 64 caracteres e pode conter letras minúsculas, dígitos, pontos, sublinhados e hífens.",
+    tooManyAttempts: "Muitas tentativas de login. Tente novamente mais tarde.",
   },
   navigation: {
     collect: "Coletar",
