@@ -21,7 +21,7 @@ from api.models import (
     UserResponse,
     user_response,
 )
-from api.rate_limit import login_rate_limiter
+from api.rate_limit import login_ip_rate_limiter, login_rate_limiter
 from api.setup_service import (
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
@@ -62,6 +62,15 @@ def _setup_token_matches(provided: str, expected: str) -> bool:
 def _client_ip(request: Request) -> str:
     """Best-effort client address used as part of the rate-limit key."""
     return request.client.host if request.client else "unknown"
+
+
+def _too_many_login_attempts(retry_after: int) -> HTTPException:
+    """Build the canonical 429 shared by both login rate-limit buckets."""
+    return HTTPException(
+        status_code=429,
+        detail="Too many login attempts. Try again later.",
+        headers={"Retry-After": str(retry_after)},
+    )
 
 
 def _bearer_token(request: Request) -> Optional[str]:
@@ -112,18 +121,28 @@ async def login(payload: LoginRequest, request: Request):
 
     Unknown usernames and wrong passwords share the same 401. Repeated failures
     for the same username and client address are rate limited with a 429 and a
-    ``Retry-After`` header; a successful login clears that bucket.
+    ``Retry-After`` header; a successful login clears that bucket. A second
+    bucket keyed on the client address alone caps the work one source can cause
+    by rotating usernames, and is checked first.
+
+    PBKDF2 is deliberately expensive, so the per-IP bucket must not be
+    bypassable by choosing a new username on every attempt. It is wider than
+    the per-account bucket (a shared NAT is a normal deployment), but it is the
+    ceiling on sustained login CPU per address.
     """
     username = normalize_username(payload.username)
-    rate_key = (username, _client_ip(request))
+    client_ip = _client_ip(request)
 
+    # The IP bucket uses the same two-field key shape; the empty username
+    # marks it as the address-wide bucket distinct from any account bucket.
+    allowed, retry_after = login_ip_rate_limiter.consume(("", client_ip))
+    if not allowed:
+        raise _too_many_login_attempts(retry_after)
+
+    rate_key = (username, client_ip)
     allowed, retry_after = login_rate_limiter.consume(rate_key)
     if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many login attempts. Try again later.",
-            headers={"Retry-After": str(retry_after)},
-        )
+        raise _too_many_login_attempts(retry_after)
 
     user = await User.get_by_username(username)
     if user is None:

@@ -7,7 +7,12 @@ from fastapi.testclient import TestClient
 from starlette.requests import Request
 
 from api.auth import get_current_user
-from api.rate_limit import TokenBucket
+from api.rate_limit import (
+    LOGIN_IP_RATE_LIMIT_CAPACITY,
+    TokenBucket,
+    login_ip_rate_limiter,
+    login_rate_limiter,
+)
 from open_notebook.domain.user import Session, User
 from open_notebook.utils.passwords import hash_password
 
@@ -42,11 +47,11 @@ def auth_override(default_user):
 
 @pytest.fixture(autouse=True)
 def reset_login_limiter():
-    from api.rate_limit import login_rate_limiter
-
     login_rate_limiter.clear()
+    login_ip_rate_limiter.clear()
     yield
     login_rate_limiter.clear()
+    login_ip_rate_limiter.clear()
 
 
 def _user(password="pw") -> User:
@@ -167,6 +172,62 @@ def test_login_success_resets_the_bucket(client):
             ).status_code
             == 429
         )
+
+
+def test_rotating_usernames_from_one_address_hit_the_ip_bucket(client):
+    """Fresh username buckets cannot bypass the per-IP ceiling."""
+    with (
+        patch("api.routers.auth.User.get_by_username", AsyncMock(return_value=None)),
+        patch("api.routers.auth.verify_password", return_value=False),
+    ):
+        for attempt in range(LOGIN_IP_RATE_LIMIT_CAPACITY):
+            response = client.post(
+                "/api/auth/login",
+                json={"username": f"rotating-{attempt}", "password": "wrong"},
+            )
+            assert response.status_code == 401
+
+        blocked = client.post(
+            "/api/auth/login", json={"username": "fresh-name", "password": "wrong"}
+        )
+
+    assert blocked.status_code == 429
+    assert int(blocked.headers["retry-after"]) >= 1
+
+
+def test_ip_bucket_does_not_affect_a_different_address(client):
+    """Exhausting one address must leave another address's attempts alone."""
+    current = {"ip": "192.0.2.10"}
+
+    def client_ip(_request):
+        return current["ip"]
+
+    with (
+        patch("api.routers.auth.User.get_by_username", AsyncMock(return_value=None)),
+        patch("api.routers.auth.verify_password", return_value=False),
+        patch("api.routers.auth._client_ip", side_effect=client_ip),
+    ):
+        for attempt in range(LOGIN_IP_RATE_LIMIT_CAPACITY):
+            assert (
+                client.post(
+                    "/api/auth/login",
+                    json={"username": f"same-ip-{attempt}", "password": "wrong"},
+                ).status_code
+                == 401
+            )
+
+        current["ip"] = "192.0.2.11"
+        other = client.post(
+            "/api/auth/login", json={"username": "other-ip", "password": "wrong"}
+        )
+
+        current["ip"] = "192.0.2.10"
+        exhausted = client.post(
+            "/api/auth/login", json={"username": "back-again", "password": "wrong"}
+        )
+
+    assert other.status_code == 401
+    assert exhausted.status_code == 429
 
 
 def test_logout_revokes_the_session(client, default_user):
