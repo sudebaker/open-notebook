@@ -45,7 +45,8 @@ def source_file(tmp_path):
 
 def _source(file_path=None):
     asset = Asset(file_path=str(file_path)) if file_path else None
-    return Source(id="source:abc", title="Doc", asset=asset)
+    # API paths require the source to belong to the caller (conftest: user:test).
+    return Source(id="source:abc", title="Doc", asset=asset, owner="user:test")
 
 
 @pytest.mark.asyncio

@@ -39,6 +39,7 @@ class TestSourcesRouterDoesNotLeakExceptionText:
 
     def test_delete_source_failure_returns_generic_message(self, client):
         mock_source = AsyncMock()
+        mock_source.owner = "user:test"
         mock_source.delete = AsyncMock(side_effect=RuntimeError(SECRET))
 
         with patch(
@@ -65,6 +66,7 @@ class TestSourcesRouterDoesNotLeakExceptionText:
 
     def test_update_source_failure_returns_generic_message(self, client):
         mock_source = AsyncMock()
+        mock_source.owner = "user:test"
         mock_source.save = AsyncMock(side_effect=RuntimeError(SECRET))
         mock_source.asset = None
 
@@ -89,6 +91,7 @@ class TestInvalidInputErrorsStillReturnTheirOwnSafeMessage:
         from open_notebook.exceptions import InvalidInputError
 
         mock_source = AsyncMock()
+        mock_source.owner = "user:test"
         mock_source.save = AsyncMock(
             side_effect=InvalidInputError("Title cannot be empty")
         )

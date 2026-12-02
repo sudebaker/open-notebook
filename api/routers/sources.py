@@ -21,6 +21,7 @@ from loguru import logger
 from pydantic import ValidationError
 from surreal_commands import execute_command_sync, submit_command
 
+from api.auth import get_current_user
 from api.command_service import CommandService
 from api.credentials_service import validate_url
 from api.models import (
@@ -37,7 +38,7 @@ from api.models import (
     SourceStatusResponse,
     SourceUpdate,
 )
-from commands.source_commands import SourceProcessingInput
+from api.ownership import get_owned_or_404, owner_filter_id
 from open_notebook.config import UPLOADS_FOLDER
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.notebook import (
@@ -47,6 +48,7 @@ from open_notebook.domain.notebook import (
     Source,
 )
 from open_notebook.domain.transformation import Transformation
+from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     InvalidInputError,
     NotFoundError,
@@ -218,6 +220,7 @@ async def find_duplicate_sources(
     title: Optional[str] = None,
     content: Optional[str] = None,
     filename: Optional[str] = None,
+    owner_id: Optional[str] = None,
 ) -> List[DuplicateSourceInfo]:
     """Find existing sources matching the candidate (#257).
 
@@ -225,8 +228,10 @@ async def find_duplicate_sources(
     uploaded file) instead of scanning the whole table, then compares
     normalized values in Python. Priority order: normalized URL for links,
     exact content hash for text sources, normalized filename/title as a weak
-    fallback. Returns [] (never raises) so a duplicate lookup can never block
-    source creation.
+    fallback. When ``owner_id`` is given the lookup is restricted to that
+    user's sources, so a duplicate can never be detected across accounts.
+    Returns [] (never raises) so a duplicate lookup can never block source
+    creation.
     """
     norm_url = normalize_source_url(url) if url else None
     wanted_hash = content_hash(content)
@@ -268,6 +273,13 @@ async def find_duplicate_sources(
         params["weak_file"] = weak.rsplit(".", 1)[0] if "." in weak else weak
     if not clauses:
         return []
+    # Group the candidate predicates so the owner filter below can only ever
+    # narrow the result: without the parentheses `owner = ... AND a OR b`
+    # would let a foreign row match on `b` alone.
+    where_clause = "(" + " OR ".join(clauses) + ")"
+    if owner_id:
+        where_clause = "owner = $owner AND " + where_clause
+        params["owner"] = ensure_record_id(owner_id)
     # Select full_text only for rows that can content-match; filename/URL-only
     # candidates skip the heavy column in the query and get excerpt=NONE.
     want_text = bool(wanted_hash)
@@ -276,7 +288,7 @@ async def find_duplicate_sources(
             "SELECT id, title, asset, created, updated"
             + (", full_text" if want_text else "")
             + " FROM source WHERE "
-            + " OR ".join(clauses),
+            + where_clause,
             params,
         )
     except Exception as e:  # pragma: no cover - defensive
@@ -459,12 +471,17 @@ def parse_source_form_data(
 
 
 @router.post("/sources/check-duplicates", response_model=DuplicateCheckResponse)
-async def check_duplicates(payload: DuplicateCheckRequest):
+async def check_duplicates(
+    payload: DuplicateCheckRequest,
+    current_user: User = Depends(get_current_user),
+):
     """Pre-creation duplicate probe for the add-source flow (#257).
 
-    Returns matching sources with a summary (title, filename, dates, excerpt)
-    so the client can warn and offer Cancel vs Proceed-anyway. Never blocks:
-    returns an empty list when nothing matches or the lookup fails.
+    Only the caller's own sources are probed, so one account's library is never
+    exposed to another. Returns matching sources with a summary (title,
+    filename, dates, excerpt) so the client can warn and offer Cancel vs
+    Proceed-anyway. Never blocks: returns an empty list when nothing matches or
+    the lookup fails.
     """
     if payload.type == "link" and not payload.url:
         raise InvalidInputError("URL is required for link type")
@@ -481,6 +498,7 @@ async def check_duplicates(payload: DuplicateCheckRequest):
         title=payload.title,
         content=payload.content,
         filename=payload.filename,
+        owner_id=current_user.id,
     )
     return DuplicateCheckResponse(duplicates=duplicates)
 
@@ -497,8 +515,9 @@ async def get_sources(
         description="Field to sort by (type, title, created, updated, insights_count, or embedded)",
     ),
     sort_order: str = Query("desc", description="Sort order (asc or desc)"),
+    current_user: User = Depends(get_current_user),
 ):
-    """Get sources with pagination and sorting support."""
+    """Get the caller's sources with pagination and sorting support."""
     try:
         # Validate sort parameters
         if sort_by not in SOURCE_SORT_FIELDS:
@@ -521,12 +540,15 @@ async def get_sources(
 
         # Build the query - same projection with or without the notebook
         # filter; only the FROM clause and bound params differ.
-        params: dict[str, Any] = {"limit": limit, "offset": offset}
+        params: dict[str, Any] = {
+            "limit": limit,
+            "offset": offset,
+            "owner_id": owner_filter_id(current_user),
+        }
         if notebook_id:
-            # Verify notebook exists first
-            notebook = await Notebook.get(notebook_id)
-            if not notebook:
-                raise HTTPException(status_code=404, detail="Notebook not found")
+            # A notebook the caller cannot see is indistinguishable from a
+            # missing one (404); the source rows are then scoped below too.
+            await get_owned_or_404(Notebook, notebook_id, current_user)
 
             from_clause = "(select value in from reference where out=$notebook_id)"
             params["notebook_id"] = ensure_record_id(notebook_id)
@@ -541,6 +563,7 @@ async def get_sources(
             (SELECT VALUE count() FROM source_insight WHERE source = $parent.id GROUP ALL)[0].count OR 0 AS insights_count,
             (SELECT VALUE id FROM source_embedding WHERE source = $parent.id LIMIT 1) != [] AS embedded
             FROM {from_clause}
+            WHERE owner = $owner_id
             {order_clause}
             LIMIT $limit START $offset
             FETCH command
@@ -712,6 +735,7 @@ async def _create_source_async_path(
     content_state: dict[str, Any],
     transformation_ids: List[str],
     file_path: Optional[str],
+    current_user: User,
 ) -> SourceResponse:
     """ASYNC PATH: Create source record first, then queue command."""
     logger.info("Using async processing path")
@@ -729,6 +753,7 @@ async def _create_source_async_path(
         title=source_data.title or PLACEHOLDER_SOURCE_TITLE,
         topics=[],
         asset=source_asset,
+        owner=current_user.id,
     )
     await source.save()
 
@@ -738,8 +763,11 @@ async def _create_source_async_path(
         await source.add_to_notebook(notebook_id)
 
     try:
-        # Import command modules to ensure they're registered
+        # Import command modules to ensure they're registered. The import is
+        # local because ``commands`` imports this router at package load time;
+        # a module-level import would make the two modules circular.
         import commands.source_commands  # noqa: F401
+        from commands.source_commands import SourceProcessingInput
 
         # Submit command for background processing
         command_input = SourceProcessingInput(
@@ -798,18 +826,22 @@ async def _create_source_sync_path(
     source_data: SourceCreate,
     content_state: dict[str, Any],
     transformation_ids: List[str],
+    current_user: User,
 ) -> SourceResponse:
     """SYNC PATH: Execute synchronously using execute_command_sync."""
     logger.info("Using sync processing path")
 
     try:
-        # Import command modules to ensure they're registered
+        # Import command modules to ensure they're registered. Local for the
+        # same circular-import reason as the async path.
         import commands.source_commands  # noqa: F401
+        from commands.source_commands import SourceProcessingInput
 
         # Create source record - let SurrealDB generate the ID
         source = Source(
             title=source_data.title or PLACEHOLDER_SOURCE_TITLE,
             topics=[],
+            owner=current_user.id,
         )
         await source.save()
 
@@ -872,6 +904,7 @@ async def create_source(
     form_data: tuple[SourceCreate, Optional[UploadFile]] = Depends(
         parse_source_form_data
     ),
+    current_user: User = Depends(get_current_user),
 ):
     """Create a new source with support for both JSON and multipart form data."""
     source_data, upload_file = form_data
@@ -880,13 +913,11 @@ async def create_source(
     file_path = None
 
     try:
-        # Verify all specified notebooks exist (backward compatibility support)
+        # Every target notebook must be visible to the caller: a foreign
+        # notebook is a 404 exactly like a missing one, and the source is never
+        # linked into another account's notebook.
         for notebook_id in source_data.notebooks or []:
-            notebook = await Notebook.get(notebook_id)
-            if not notebook:
-                raise HTTPException(
-                    status_code=404, detail=f"Notebook {notebook_id} not found"
-                )
+            await get_owned_or_404(Notebook, notebook_id, current_user)
 
         # Handle file upload if provided
         if upload_file and source_data.type == "upload":
@@ -911,10 +942,10 @@ async def create_source(
         # Branch based on processing mode
         if source_data.async_processing:
             return await _create_source_async_path(
-                source_data, content_state, transformation_ids, file_path
+                source_data, content_state, transformation_ids, file_path, current_user
             )
         return await _create_source_sync_path(
-            source_data, content_state, transformation_ids
+            source_data, content_state, transformation_ids, current_user
         )
 
     except HTTPException:
@@ -937,17 +968,21 @@ async def create_source(
 
 
 @router.post("/sources/json", response_model=SourceResponse)
-async def create_source_json(source_data: SourceCreate):
+async def create_source_json(
+    source_data: SourceCreate,
+    current_user: User = Depends(get_current_user),
+):
     """Create a new source using JSON payload (legacy endpoint for backward compatibility)."""
     # Convert to form data format and call main endpoint
     form_data = (source_data, None)
-    return await create_source(form_data)
+    return await create_source(form_data, current_user)
 
 
-async def _resolve_source_file(source_id: str) -> tuple[str, str]:
-    source = await Source.get(source_id)
-    if not source:
-        raise HTTPException(status_code=404, detail="Source not found")
+async def _resolve_source_file(source_id: str, current_user: User) -> tuple[str, str]:
+    # Resolve the row through the ownership check first: a foreign source (or
+    # a missing one) is a 404 before any path is read, so the response never
+    # reveals whether another account's file exists.
+    source = await get_owned_or_404(Source, source_id, current_user)
 
     file_path = source.asset.file_path if source.asset else None
     if not file_path:
@@ -984,12 +1019,13 @@ def _is_source_file_available(source: Source) -> Optional[bool]:
 
 
 @router.get("/sources/{source_id}", response_model=SourceResponse)
-async def get_source(source_id: str):
-    """Get a specific source by ID."""
+async def get_source(
+    source_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Get a specific source by ID, if the caller owns it."""
     try:
-        source = await Source.get(source_id)
-        if not source:
-            raise HTTPException(status_code=404, detail="Source not found")
+        source = await get_owned_or_404(Source, source_id, current_user)
 
         await _stamp_source_view(source.id or source_id)
 
@@ -1040,10 +1076,13 @@ async def get_source(source_id: str):
 
 
 @router.head("/sources/{source_id}/download")
-async def check_source_file(source_id: str):
+async def check_source_file(
+    source_id: str,
+    current_user: User = Depends(get_current_user),
+):
     """Check if a source has a downloadable file."""
     try:
-        await _resolve_source_file(source_id)
+        await _resolve_source_file(source_id, current_user)
         return Response(status_code=200)
     except HTTPException:
         raise
@@ -1055,10 +1094,13 @@ async def check_source_file(source_id: str):
 
 
 @router.get("/sources/{source_id}/download")
-async def download_source_file(source_id: str):
+async def download_source_file(
+    source_id: str,
+    current_user: User = Depends(get_current_user),
+):
     """Download the original file associated with an uploaded source."""
     try:
-        resolved_path, filename = await _resolve_source_file(source_id)
+        resolved_path, filename = await _resolve_source_file(source_id, current_user)
         return FileResponse(
             path=resolved_path,
             filename=filename,
@@ -1074,13 +1116,13 @@ async def download_source_file(source_id: str):
 
 
 @router.get("/sources/{source_id}/status", response_model=SourceStatusResponse)
-async def get_source_status(source_id: str):
-    """Get processing status for a source."""
+async def get_source_status(
+    source_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Get processing status for a source owned by the caller."""
     try:
-        # First, verify source exists
-        source = await Source.get(source_id)
-        if not source:
-            raise HTTPException(status_code=404, detail="Source not found")
+        source = await get_owned_or_404(Source, source_id, current_user)
 
         # Check if this is a legacy source (no command)
         if not source.command:
@@ -1141,12 +1183,14 @@ async def get_source_status(source_id: str):
 
 
 @router.put("/sources/{source_id}", response_model=SourceResponse)
-async def update_source(source_id: str, source_update: SourceUpdate):
-    """Update a source."""
+async def update_source(
+    source_id: str,
+    source_update: SourceUpdate,
+    current_user: User = Depends(get_current_user),
+):
+    """Update a source owned by the caller."""
     try:
-        source = await Source.get(source_id)
-        if not source:
-            raise HTTPException(status_code=404, detail="Source not found")
+        source = await get_owned_or_404(Source, source_id, current_user)
 
         # Update only provided fields
         if source_update.title is not None:
@@ -1170,13 +1214,13 @@ async def update_source(source_id: str, source_update: SourceUpdate):
 
 
 @router.post("/sources/{source_id}/retry", response_model=SourceResponse)
-async def retry_source_processing(source_id: str):
-    """Retry processing for a failed or stuck source."""
+async def retry_source_processing(
+    source_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Retry processing for a failed or stuck source owned by the caller."""
     try:
-        # First, verify source exists
-        source = await Source.get(source_id)
-        if not source:
-            raise HTTPException(status_code=404, detail="Source not found")
+        source = await get_owned_or_404(Source, source_id, current_user)
 
         # Check if source already has a running command
         if source.command:
@@ -1237,8 +1281,10 @@ async def retry_source_processing(source_id: str):
                 )
 
         try:
-            # Import command modules to ensure they're registered
+            # Import command modules to ensure they're registered. Local for
+            # the same circular-import reason as the creation paths.
             import commands.source_commands  # noqa: F401
+            from commands.source_commands import SourceProcessingInput
 
             # Submit new command for background processing
             command_input = SourceProcessingInput(
@@ -1294,12 +1340,13 @@ async def retry_source_processing(source_id: str):
 
 
 @router.delete("/sources/{source_id}")
-async def delete_source(source_id: str):
-    """Delete a source."""
+async def delete_source(
+    source_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Delete a source owned by the caller."""
     try:
-        source = await Source.get(source_id)
-        if not source:
-            raise HTTPException(status_code=404, detail="Source not found")
+        source = await get_owned_or_404(Source, source_id, current_user)
 
         await source.delete()
 
@@ -1314,7 +1361,10 @@ async def delete_source(source_id: str):
 
 
 @router.get("/sources/{source_id}/insights", response_model=List[SourceInsightResponse])
-async def get_source_insights(source_id: str):
+async def get_source_insights(
+    source_id: str,
+    current_user: User = Depends(get_current_user),  # noqa: ARG001 - Task 10
+):
     """Get all insights for a specific source."""
     try:
         source = await Source.get(source_id)
@@ -1347,7 +1397,11 @@ async def get_source_insights(source_id: str):
     response_model=InsightCreationResponse,
     status_code=202,
 )
-async def create_source_insight(source_id: str, request: CreateSourceInsightRequest):
+async def create_source_insight(
+    source_id: str,
+    request: CreateSourceInsightRequest,
+    current_user: User = Depends(get_current_user),  # noqa: ARG001 - Task 10
+):
     """
     Start insight generation for a source by running a transformation.
 

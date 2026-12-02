@@ -204,7 +204,10 @@ async def _persist_candidates(
             # Duplicate check against existing sources at search time (§4.5);
             # import still re-checks fresh state.
             already_imported=bool(
-                await find_duplicate_sources(source_type="link", url=hit.url)
+                # TODO(Task 14): pass the job user once commands carry one.
+                await find_duplicate_sources(
+                    source_type="link", url=hit.url, owner_id=None
+                )
             ),
         )
         await candidate.save()
@@ -267,7 +270,10 @@ async def research_import_command(
             failed += 1
             continue
 
-        duplicates = await find_duplicate_sources(source_type="link", url=candidate.url)
+        # TODO(Task 14): pass the job user once commands carry one.
+        duplicates = await find_duplicate_sources(
+            source_type="link", url=candidate.url, owner_id=None
+        )
         if duplicates:
             # Fresh state, so a source imported elsewhere since the search is
             # honoured even if the stored already_imported flag is stale.

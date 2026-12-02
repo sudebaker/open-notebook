@@ -161,6 +161,7 @@ class TestRecentlyViewedApi:
             full_text="Source text",
             created="2026-06-27T09:00:00Z",
             updated="2026-06-27T09:00:00Z",
+            owner="user:test",
         )
         mock_chunks.return_value = 0
         mock_repo_query.side_effect = [[], []]

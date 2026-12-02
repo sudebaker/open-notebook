@@ -33,7 +33,11 @@ from open_notebook.domain.notebook import Asset, Source
 
 def make_source(file_path, **overrides):
     defaults = dict(
-        id="source:test123", title="Test Source", asset=Asset(file_path=file_path)
+        id="source:test123",
+        title="Test Source",
+        asset=Asset(file_path=file_path),
+        # Download routes require the source to belong to the caller.
+        owner="user:test",
     )
     defaults.update(overrides)
     return Source(**defaults)
