@@ -20,6 +20,7 @@ from api.models import (
     ResearchJobResponse,
     ResearchSearchRequest,
 )
+from open_notebook.domain.integrations import get_mcp_orchestrator_config
 from open_notebook.domain.research import ResearchCandidate, fetch_status
 from open_notebook.exceptions import OpenNotebookError
 
@@ -33,6 +34,17 @@ router = APIRouter()
 )
 async def start_research_search(payload: ResearchSearchRequest) -> ResearchJobResponse:
     """Queue a web search; poll the candidates endpoint with the returned job id."""
+    url, key = await get_mcp_orchestrator_config()
+    if not url or not key:
+        # Fail before queueing: a job without an orchestrator only dies in the
+        # background, where the user cannot see or fix it.
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "The web research MCP orchestrator is not configured. Set its "
+                "URL and key in Settings → Integrations."
+            ),
+        )
     job_id = await CommandService.submit_command_job(
         "open_notebook",
         "research_search",

@@ -63,7 +63,32 @@ export interface SettingsResponse {
   docling_vision_url?: string | null
   docling_vision_model?: string | null
   docling_vision_prompt?: string | null
+  mcp_orchestrator_url?: string | null
   youtube_preferred_languages?: string[]
+}
+
+export interface McpIntegrationStatus {
+  url: string | null
+  url_source: 'database' | 'environment' | 'none'
+  effective_url: string
+  key_configured: boolean
+  key_source: 'database' | 'environment' | 'none'
+  ready: boolean
+}
+
+export interface McpIntegrationUpdate {
+  /** Omitted = unchanged; empty string clears it (environment applies). */
+  url?: string
+  /** Write-only. Empty string removes the stored key. */
+  api_key?: string
+}
+
+export interface McpConnectionTestResult {
+  ok: boolean
+  server_name?: string | null
+  server_version?: string | null
+  protocol_version?: string | null
+  error?: string | null
 }
 
 export interface Capabilities {

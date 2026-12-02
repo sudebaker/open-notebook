@@ -36,7 +36,7 @@ Add a **web research** flow, in the spirit of Google Notebook LM's web import: g
 
 ### 4.1 The MCP dependency (verified against the real server)
 
-Open Notebook talks to **one** MCP server, `mcp-orchestrator` v0.1.0, over Streamable HTTP. Its base URL is **configuration, never code**: the client reads it from `MCP_ORCHESTRATOR_URL` (§4.2), so the same build works against any deployment. Hostnames, IPs and ports of the operator's network are deliberately absent from this document and from the code — see "No private infrastructure in the repo" in [AGENTS.md](../../AGENTS.md).
+Open Notebook talks to **one** MCP server, `mcp-orchestrator` v0.1.0, over Streamable HTTP. Its base URL is **configuration, never code**: the client reads it from Settings → Integrations (falling back to `MCP_ORCHESTRATOR_URL`, §4.2), so the same build works against any deployment. Hostnames, IPs and ports of the operator's network are deliberately absent from this document and from the code — see "No private infrastructure in the repo" in [AGENTS.md](../../AGENTS.md).
 
 Tool names and input schemas below are read from the server's `/openapi.json` `x-mcp-info.available_tools` on a live deployment (2026-11-29), not from memory.
 
@@ -225,7 +225,7 @@ Command states are the same lifecycle the rest of the app uses, surfaced through
 
 ## 7. Security
 
-- **Credentials.** The MCP bearer key is read from the environment (`MCP_ORCHESTRATOR_KEY`), never committed, never logged, never returned by any endpoint. No secret travels in the `research_*` payloads.
+- **Credentials.** The MCP bearer key is stored as an encrypted credential (Settings → Integrations), falling back to `MCP_ORCHESTRATOR_KEY` in the environment; either way it is never committed, never logged and never returned by any endpoint (the settings status only reports where it comes from). No secret travels in the `research_*` payloads.
 - **URLs.** Candidate URLs originate from the SearXNG results and are fetched by the MCP orchestrator (which is the SSRF surface), not by Open Notebook directly. Before creating a `source` the URL still passes `validate_url()` (the same guard as the existing link-source path) so a later `retry`/`process_source` cannot fetch an internal/metadata address. Note the existing `validate_url()` intentionally *allows* private/localhost addresses (self-hosted Ollama), so this is not a hard SSRF block — call this out in the code comment.
 - **Prompt injection through web content.** The MCP already fences scraped content with `[EXTERNAL_UNTRUSTED_CONTENT]` (verified). Open Notebook must treat `full_text` as untrusted data: it is stored and chunked for embedding, never treated as an instruction, and the client strips (or, at minimum, never relies on) the fence markers as a trust signal. This is the same risk class as today's link-source import, so no new trust boundary is introduced — but the spec records it explicitly because the whole point of the feature is ingesting arbitrary third-party pages.
 - **Bounds.** `count` is capped (≤20, matching the tool), per-page text is capped (`max_chars`), and concurrency in the scrape fan-out is capped, so a search cannot OOM the worker or hammer the MCP.

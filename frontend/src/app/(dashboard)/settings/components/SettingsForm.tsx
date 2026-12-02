@@ -14,6 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { useSettings, useUpdateSettings } from '@/lib/hooks/use-settings'
+import { IntegrationsSection } from '@/components/settings/IntegrationsSection'
 import { useCapabilities } from '@/lib/hooks/use-capabilities'
 import { useDismissibleWarning } from '@/lib/hooks/use-dismissible-warning'
 import { useAuthStore } from '@/lib/stores/auth-store'
@@ -334,6 +335,8 @@ export function SettingsForm() {
           </div>
         </CardContent>
       </Card>
+
+      <IntegrationsSection />
 
        <Card>
         <CardHeader>

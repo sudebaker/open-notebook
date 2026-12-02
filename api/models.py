@@ -311,6 +311,7 @@ class SettingsResponse(BaseModel):
     docling_vision_url: Optional[str] = None
     docling_vision_model: Optional[str] = None
     docling_vision_prompt: Optional[str] = None
+    mcp_orchestrator_url: Optional[str] = None
     youtube_preferred_languages: Optional[List[str]] = None
 
 
@@ -327,7 +328,42 @@ class SettingsUpdate(BaseModel):
     docling_vision_url: Optional[str] = None
     docling_vision_model: Optional[str] = None
     docling_vision_prompt: Optional[str] = None
+    # An empty string clears it, so MCP_ORCHESTRATOR_URL applies again; None
+    # (omitted) leaves it unchanged. The key is managed by the integrations
+    # endpoint, not here, because it is stored as a credential.
+    mcp_orchestrator_url: Optional[str] = None
     youtube_preferred_languages: Optional[List[str]] = None
+
+
+class McpIntegrationStatus(BaseModel):
+    """Configuration state of the web-research MCP orchestrator.
+
+    Never carries the key itself: only where it comes from.
+    """
+
+    url: Optional[str] = None  # database value; the editable field
+    url_source: str = "none"  # database | environment | none
+    effective_url: str = ""
+    key_configured: bool = False
+    key_source: str = "none"  # database | environment | none
+    ready: bool = False
+
+
+class McpIntegrationUpdate(BaseModel):
+    """Partial update. Omitted fields are unchanged; empty values clear them."""
+
+    url: Optional[str] = None
+    # Write-only. Empty string removes the stored credential so the
+    # MCP_ORCHESTRATOR_KEY environment variable applies again.
+    api_key: Optional[str] = None
+
+
+class McpConnectionTestResult(BaseModel):
+    ok: bool
+    server_name: Optional[str] = None
+    server_version: Optional[str] = None
+    protocol_version: Optional[str] = None
+    error: Optional[str] = None
 
 
 # Sources API models

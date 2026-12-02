@@ -30,6 +30,7 @@ def _stored_settings(**overrides):
         "docling_vision_url": None,
         "docling_vision_model": None,
         "docling_vision_prompt": None,
+        "mcp_orchestrator_url": None,
         "youtube_preferred_languages": ["en"],
     }
     settings = SimpleNamespace(**{**fields, **overrides})

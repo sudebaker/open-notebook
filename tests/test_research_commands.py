@@ -167,7 +167,10 @@ def backend(monkeypatch):
     RecordingCandidate.counter = 0
     RecordingSource.created_rows = []
 
-    monkeypatch.setattr(research_commands, "_build_mcp_client", lambda: state.client)
+    async def fake_build_mcp_client():
+        return state.client
+
+    monkeypatch.setattr(research_commands, "_build_mcp_client", fake_build_mcp_client)
     monkeypatch.setattr(
         research_commands, "find_duplicate_sources", fake_find_duplicates
     )

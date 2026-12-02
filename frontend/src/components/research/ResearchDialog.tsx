@@ -8,11 +8,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { LoaderIcon, Globe } from 'lucide-react'
 import { ResearchSearchBox } from './ResearchSearchBox'
 import { ResearchCandidatePicker } from './ResearchCandidatePicker'
 import { useResearch } from '@/lib/hooks/use-research'
+import { useMcpIntegration } from '@/lib/hooks/use-integrations'
 import { useTranslation } from '@/lib/hooks/use-translation'
 
 interface ResearchDialogProps {
@@ -29,6 +31,11 @@ interface ResearchDialogProps {
 export function ResearchDialog({ open, onOpenChange, notebookId }: ResearchDialogProps) {
   const { t } = useTranslation()
   const research = useResearch(notebookId)
+  const { data: integration } = useMcpIntegration()
+  // The orchestrator is configured in Settings → Integrations (or through the
+  // MCP_ORCHESTRATOR_* environment). Without it the API rejects the search, so
+  // say so before the user types a query.
+  const notConfigured = integration ? !integration.ready : false
 
   const handleOpenChange = (nextOpen: boolean) => {
     onOpenChange(nextOpen)
@@ -56,10 +63,19 @@ export function ResearchDialog({ open, onOpenChange, notebookId }: ResearchDialo
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
+          {notConfigured && (
+            <Alert data-testid="research-not-configured">
+              <AlertTitle>{t('settings.mcpNotConfigured')}</AlertTitle>
+              <AlertDescription>
+                {t('settings.mcpNotConfiguredDesc')}
+              </AlertDescription>
+            </Alert>
+          )}
+
           <ResearchSearchBox
             onSubmit={(query) => research.startSearch({ query })}
             isSubmitting={research.isSubmittingSearch}
-            disabled={research.isPolling}
+            disabled={research.isPolling || notConfigured}
           />
 
           {research.isPolling && (

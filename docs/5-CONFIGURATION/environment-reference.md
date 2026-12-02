@@ -223,6 +223,19 @@ If an engine is selected in Settings but its runtime is missing, extraction fall
 
 ---
 
+## Web research (MCP orchestrator)
+
+The web-research orchestrator can be configured in **Settings → Integrations**, which stores the URL as a setting and the bearer key as an encrypted credential. The variables below are the fallback used when the matching value is empty there, and the worker reads the resolved configuration for every job, so a change does not require a restart.
+
+| Variable | Default | Read by | Description |
+|----------|---------|---------|-------------|
+| `MCP_ORCHESTRATOR_URL` | none | API + Worker | Base URL of the self-hosted MCP orchestrator (with or without the `/mcp` path). Overridden by the URL saved in Settings → Integrations |
+| `MCP_ORCHESTRATOR_KEY` | none | API + Worker | Bearer key for the orchestrator's MCP endpoints. Overridden by the key saved in Settings → Integrations; that one is encrypted at rest and never returned by the API |
+
+Without either value, `POST /api/research/search` answers 400 and the research dialog says the orchestrator is not configured.
+
+---
+
 ## Logging and tracing
 
 | Variable | Default | Read by | Description |
