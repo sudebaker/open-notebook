@@ -55,6 +55,7 @@ from api.routers import (
     sources,
     speaker_profiles,
     transformations,
+    users,
 )
 from api.routers import commands as commands_router
 from api.setup_service import initialize_first_run
@@ -458,6 +459,9 @@ app.include_router(auth.router, prefix="/api", tags=["auth"])
 app.include_router(config.router, prefix="/api", tags=["config"])
 _auth_required = [Depends(get_current_user)]
 _admin_required = [Depends(require_admin)]
+app.include_router(
+    users.router, prefix="/api", tags=["users"], dependencies=_auth_required
+)
 app.include_router(
     notebooks.router,
     prefix="/api",

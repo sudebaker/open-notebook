@@ -1,0 +1,379 @@
+"""Administrator user management: authorization, safety rules and deletion.
+
+The routes are administrator-only. These tests pin the safety rules that keep
+an instance usable (no self-deletion, no last active admin removed) and the
+ownership contract that deleting an account reassigns its content instead of
+leaving rows nobody can see. They also pin the public API surface so a later
+router cannot be registered without authentication by accident.
+"""
+
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from fastapi.testclient import TestClient
+
+from open_notebook.database.repository import ensure_record_id
+from open_notebook.domain.user import User
+
+
+@pytest.fixture
+def client():
+    from api.main import app
+
+    return TestClient(app)
+
+
+def _user(uid="user:1", role="member", status="active"):
+    return User(
+        id=uid,
+        username=uid.split(":")[1],
+        password_hash="h",
+        role=role,
+        status=status,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Listing and creation
+# ---------------------------------------------------------------------------
+
+
+def test_admin_lists_users(client, default_user):
+    with patch("api.routers.users.User.get_all", AsyncMock(return_value=[_user()])):
+        response = client.get("/api/users")
+    assert response.status_code == 200
+    assert response.json()[0]["username"] == "1"
+    assert "password_hash" not in response.json()[0]
+
+
+def test_member_cannot_list_users(client, auth_as, member_user):
+    auth_as(member_user)
+    assert client.get("/api/users").status_code == 403
+
+
+def test_users_router_requires_a_session(client, no_auth_override):
+    assert client.get("/api/users").status_code == 401
+
+
+def test_admin_creates_user(client):
+    with (
+        patch("api.routers.users.User.has_username", AsyncMock(return_value=False)),
+        patch.object(User, "save", AsyncMock()),
+    ):
+        response = client.post(
+            "/api/users",
+            json={"username": "Bob", "password": "secret-pass", "role": "member"},
+        )
+    assert response.status_code == 201
+    assert response.json()["username"] == "bob"
+    assert response.json()["role"] == "member"
+    assert response.json()["status"] == "active"
+
+
+def test_duplicate_username_returns_409(client):
+    with patch("api.routers.users.User.has_username", AsyncMock(return_value=True)):
+        response = client.post(
+            "/api/users",
+            json={"username": "bob", "password": "secret-pass", "role": "member"},
+        )
+    assert response.status_code == 409
+
+
+def test_invalid_username_returns_400(client):
+    response = client.post(
+        "/api/users",
+        json={"username": "no", "password": "secret-pass", "role": "member"},
+    )
+    assert response.status_code == 400
+
+
+def test_short_password_returns_400(client):
+    response = client.post(
+        "/api/users",
+        json={"username": "bob", "password": "short", "role": "member"},
+    )
+    assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Updates and password reset
+# ---------------------------------------------------------------------------
+
+
+def test_admin_disables_and_resets_password(client):
+    target = _user()
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch.object(User, "save", AsyncMock()),
+        patch("api.routers.users.Session.revoke_for_user", AsyncMock(return_value=1)),
+        patch("api.routers.users.invalidate_user_sessions") as invalidate,
+    ):
+        assert (
+            client.patch("/api/users/user:1", json={"status": "disabled"}).status_code
+            == 200
+        )
+        assert target.status == "disabled"
+        assert (
+            client.post(
+                "/api/users/user:1/reset-password",
+                json={"new_password": "new-secret"},
+            ).status_code
+            == 200
+        )
+    assert target.password_hash.startswith("pbkdf2v1$600000$")
+    invalidate.assert_called()
+
+
+def test_disabling_a_user_revokes_its_sessions(client):
+    target = _user()
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch.object(User, "save", AsyncMock()),
+        patch(
+            "api.routers.users.Session.revoke_for_user", AsyncMock(return_value=2)
+        ) as revoke,
+        patch("api.routers.users.invalidate_user_sessions") as invalidate,
+    ):
+        response = client.patch("/api/users/user:1", json={"status": "disabled"})
+    assert response.status_code == 200
+    revoke.assert_awaited_once_with("user:1")
+    invalidate.assert_called_once_with("user:1")
+
+
+def test_reset_password_revokes_sessions(client):
+    target = _user()
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch.object(User, "save", AsyncMock()),
+        patch(
+            "api.routers.users.Session.revoke_for_user", AsyncMock(return_value=2)
+        ) as revoke,
+        patch("api.routers.users.invalidate_user_sessions") as invalidate,
+    ):
+        response = client.post(
+            "/api/users/user:1/reset-password",
+            json={"new_password": "new-secret"},
+        )
+    assert response.status_code == 200
+    assert target.password_hash.startswith("pbkdf2v1$600000$")
+    revoke.assert_awaited_once_with("user:1")
+    invalidate.assert_called_once_with("user:1")
+
+
+def test_reset_password_rejects_a_short_password(client):
+    with patch("api.routers.users.User.get", AsyncMock(return_value=_user())):
+        response = client.post(
+            "/api/users/user:1/reset-password", json={"new_password": "short"}
+        )
+    assert response.status_code == 400
+
+
+def test_cannot_demote_the_last_active_admin(client):
+    target = _user(role="admin", status="active")
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch("api.routers.users.repo_query", AsyncMock(return_value=[{"count": 1}])),
+        patch.object(User, "save", AsyncMock()),
+    ):
+        response = client.patch("/api/users/user:1", json={"role": "member"})
+    assert response.status_code == 409
+    assert target.role == "admin"
+
+
+def test_can_demote_an_admin_when_another_remains(client):
+    target = _user(role="admin", status="active")
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch("api.routers.users.repo_query", AsyncMock(return_value=[{"count": 2}])),
+        patch.object(User, "save", AsyncMock()),
+    ):
+        response = client.patch("/api/users/user:1", json={"role": "member"})
+    assert response.status_code == 200
+    assert target.role == "member"
+
+
+def test_cannot_disable_the_last_active_admin(client):
+    target = _user(role="admin", status="active")
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch("api.routers.users.repo_query", AsyncMock(return_value=[{"count": 1}])),
+        patch.object(User, "save", AsyncMock()),
+    ):
+        response = client.patch("/api/users/user:1", json={"status": "disabled"})
+    assert response.status_code == 409
+    assert target.status == "active"
+
+
+# ---------------------------------------------------------------------------
+# Session revocation endpoint
+# ---------------------------------------------------------------------------
+
+
+def test_revoke_sessions_returns_count(client):
+    with (
+        patch("api.routers.users.Session.revoke_for_user", AsyncMock(return_value=3)),
+        patch("api.routers.users.invalidate_user_sessions") as invalidate,
+    ):
+        response = client.post("/api/users/user:1/revoke-sessions")
+    assert response.json() == {"message": "Sessions revoked", "revoked": 3}
+    invalidate.assert_called_once_with("user:1")
+
+
+# ---------------------------------------------------------------------------
+# Deletion
+# ---------------------------------------------------------------------------
+
+
+def test_delete_user_reassigns_content_and_deletes_sessions(client, default_user):
+    target = _user()
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch("api.routers.users.Session.revoke_for_user", AsyncMock(return_value=0)),
+        patch("api.routers.users.invalidate_user_sessions"),
+        patch("api.routers.users.repo_query", AsyncMock()) as query,
+    ):
+        response = client.delete("/api/users/user:1")
+    assert response.status_code == 200
+    assert response.json() == {
+        "message": "User deleted successfully",
+        "reassigned_to": default_user.id,
+    }
+    sql = "\n".join(call.args[0] for call in query.await_args_list)
+    for table in (
+        "notebook",
+        "source",
+        "note",
+        "source_insight",
+        "chat_session",
+        "research_candidate",
+        "episode",
+    ):
+        assert f"UPDATE {table} SET owner = $admin_id WHERE owner = $user_id" in sql
+    assert "DELETE session WHERE user = $user_id" in sql
+    assert "DELETE $user_id" in sql
+    assert "BEGIN TRANSACTION" in sql
+    assert "COMMIT TRANSACTION" in sql
+    # The reassignment, session cleanup and account removal are one statement
+    # so SurrealDB applies them all or none of them.
+    assert query.await_count == 1
+
+
+def test_delete_user_reassigns_to_the_acting_admin(client, default_user):
+    target = _user()
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch("api.routers.users.invalidate_user_sessions"),
+        patch("api.routers.users.repo_query", AsyncMock()) as query,
+    ):
+        client.delete("/api/users/user:1")
+    await_args = query.await_args
+    assert await_args is not None
+    params = await_args.args[1]
+    assert params["admin_id"] == ensure_record_id(default_user.id or "")
+    assert params["user_id"] == ensure_record_id("user:1")
+
+
+def test_admin_cannot_delete_their_own_account(client, default_user):
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=default_user)),
+        patch("api.routers.users.repo_query", AsyncMock()) as query,
+    ):
+        response = client.delete(f"/api/users/{default_user.id}")
+    assert response.status_code == 400
+    query.assert_not_awaited()
+
+
+def test_cannot_delete_the_last_active_admin(client):
+    target = _user(role="admin", status="active")
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch(
+            "api.routers.users.repo_query", AsyncMock(return_value=[{"count": 1}])
+        ) as query,
+        patch("api.routers.users.invalidate_user_sessions"),
+    ):
+        response = client.delete("/api/users/user:1")
+    assert response.status_code == 409
+    # Only the active-admin count ran; no destructive statement was issued.
+    assert query.await_count == 1
+
+
+def test_can_delete_an_admin_when_another_remains(client):
+    target = _user(role="admin", status="active")
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch("api.routers.users.repo_query", AsyncMock(return_value=[{"count": 2}])),
+        patch("api.routers.users.invalidate_user_sessions"),
+    ):
+        response = client.delete("/api/users/user:1")
+    assert response.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Authorization across every route and the public-surface guard
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "payload"),
+    [
+        ("get", "/api/users", None),
+        (
+            "post",
+            "/api/users",
+            {"username": "bob", "password": "secret-pass", "role": "member"},
+        ),
+        ("patch", "/api/users/user:1", {"status": "disabled"}),
+        ("delete", "/api/users/user:1", None),
+        (
+            "post",
+            "/api/users/user:1/reset-password",
+            {"new_password": "new-secret"},
+        ),
+        ("post", "/api/users/user:1/revoke-sessions", None),
+    ],
+)
+def test_member_cannot_manage_users(
+    client, auth_as, member_user, method, path, payload
+):
+    auth_as(member_user)
+    response = (
+        getattr(client, method)(path, json=payload)
+        if payload is not None
+        else getattr(client, method)(path)
+    )
+    assert response.status_code == 403
+
+
+def _depends_on(route, dependency) -> bool:
+    """Whether a route's dependency tree reaches ``dependency`` anywhere."""
+    dependant = getattr(route, "dependant", None)
+    if dependant is None:
+        return False
+
+    def walk(node) -> bool:
+        for sub in node.dependencies:
+            if sub.call is dependency or walk(sub):
+                return True
+        return False
+
+    return walk(dependant)
+
+
+def test_only_the_expected_api_routes_are_public():
+    """A new router cannot be added unauthenticated without failing here."""
+    from api.auth import get_current_user
+    from api.main import app
+
+    public = {
+        getattr(route, "path", "")
+        for route in app.routes
+        if getattr(route, "path", "").startswith("/api")
+        and not _depends_on(route, get_current_user)
+    }
+    assert public == {
+        "/api/auth/status",
+        "/api/auth/setup",
+        "/api/auth/login",
+        "/api/config",
+    }

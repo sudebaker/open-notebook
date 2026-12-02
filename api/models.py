@@ -51,6 +51,27 @@ class PasswordChangeRequest(BaseModel):
     new_password: str = Field(..., description="Replacement password")
 
 
+class UserCreate(BaseModel):
+    username: str = Field(..., description="Account username")
+    password: str = Field(..., description="Initial account password")
+    role: Literal["admin", "member"] = Field(
+        "member", description="Account role (admin or member)"
+    )
+
+
+class UserUpdate(BaseModel):
+    role: Optional[Literal["admin", "member"]] = Field(
+        None, description="New account role"
+    )
+    status: Optional[Literal["active", "disabled"]] = Field(
+        None, description="New account status"
+    )
+
+
+class AdminPasswordResetRequest(BaseModel):
+    new_password: str = Field(..., description="Replacement password")
+
+
 # Notebook models
 class NotebookCreate(BaseModel):
     name: str = Field(..., description="Name of the notebook")

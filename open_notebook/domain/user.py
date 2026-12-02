@@ -76,6 +76,15 @@ class User(ObjectModel):
         return cls(**rows[0])
 
     @classmethod
+    async def has_username(cls, username: str) -> bool:
+        """True when an account already uses this canonical username."""
+        rows = await repo_query(
+            "SELECT id FROM user WHERE username = $username LIMIT 1",
+            {"username": normalize_username(username)},
+        )
+        return bool(rows)
+
+    @classmethod
     async def has_any(cls) -> bool:
         """True when at least one account exists, used to gate first-run setup.
 
