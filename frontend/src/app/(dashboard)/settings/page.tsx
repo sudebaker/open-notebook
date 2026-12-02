@@ -1,6 +1,7 @@
 'use client'
 
 import { AppShell } from '@/components/layout/AppShell'
+import { AdminOnly } from '@/components/auth/AdminOnly'
 import { SettingsForm } from './components/SettingsForm'
 import { useSettings } from '@/lib/hooks/use-settings'
 import { Button } from '@/components/ui/button'
@@ -23,7 +24,9 @@ export default function SettingsPage() {
               </Button>
             </div>
 
-            <SettingsForm />
+            <AdminOnly>
+              <SettingsForm />
+            </AdminOnly>
           </div>
         </div>
       </div>

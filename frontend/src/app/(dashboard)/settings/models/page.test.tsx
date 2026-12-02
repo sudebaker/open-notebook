@@ -10,6 +10,19 @@ vi.mock('@/lib/hooks/use-dismissible-warning', () => ({
   useDismissibleWarning: () => ({ dismissed: false, dismiss: vi.fn() }),
 }))
 
+// The page is wrapped in AdminOnly, which reads the signed-in account. These
+// page tests exercise the administrator view, so provide an admin session.
+vi.mock('@/lib/stores/auth-store', () => ({
+  useAuthStore: (
+    selector: (state: {
+      user: { id: string; username: string; role: string; status: string }
+    }) => unknown
+  ) =>
+    selector({
+      user: { id: 'user:1', username: 'admin', role: 'admin', status: 'active' },
+    }),
+}))
+
 vi.mock('@/components/layout/AppShell', () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
