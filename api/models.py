@@ -3,6 +3,26 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
+# Auth models
+class UserResponse(BaseModel):
+    id: str
+    username: str
+    role: Literal["admin", "member"]
+    status: Literal["active", "disabled"]
+    created: Optional[str] = None
+
+
+class SetupRequest(BaseModel):
+    token: str = Field(..., description="One-time setup token from the API log")
+    username: str = Field(..., description="Username for the first admin account")
+    password: str = Field(..., description="Password for the first admin account")
+
+
+class AuthResponse(BaseModel):
+    token: str = Field(..., description="Bearer session token")
+    user: UserResponse
+
+
 # Notebook models
 class NotebookCreate(BaseModel):
     name: str = Field(..., description="Name of the notebook")

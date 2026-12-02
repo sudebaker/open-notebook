@@ -57,6 +57,7 @@ from api.routers import (
     transformations,
 )
 from api.routers import commands as commands_router
+from api.setup_service import initialize_first_run
 from open_notebook.database.async_migrate import AsyncMigrationManager
 from open_notebook.exceptions import (
     AuthenticationError,
@@ -267,6 +268,14 @@ async def lifespan(app: FastAPI):
         logger.exception(e)
         # Fail fast - don't start the API with an outdated database schema
         raise RuntimeError(f"Failed to run database migrations: {str(e)}") from e
+
+    try:
+        await initialize_first_run()
+    except Exception as e:
+        logger.error(f"CRITICAL: First-run setup initialization failed: {str(e)}")
+        logger.exception(e)
+        # Fail fast rather than run with a half-configured first-run state
+        raise RuntimeError(f"Failed to initialize first-run setup: {str(e)}") from e
 
     logger.success("API initialization completed successfully")
 
