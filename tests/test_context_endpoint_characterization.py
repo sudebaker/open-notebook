@@ -25,7 +25,13 @@ def client():
 
 
 def _notebook(**overrides):
-    defaults = dict(id="notebook:1", name="My Notebook")
+    defaults = dict(
+        id="notebook:1",
+        name="My Notebook",
+        # conftest's authenticate_default_user overrides get_current_user with
+        # default_user, whose id is "user:test".
+        owner="user:test",
+    )
     defaults.update(overrides)
     nb = SimpleNamespace(**defaults)
     nb.get_sources = AsyncMock(return_value=[])
