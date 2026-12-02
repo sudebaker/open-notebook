@@ -17,6 +17,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from api.models import UserUpdate
+from api.routers import users as users_module
 from api.routers.users import delete_user, update_user
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.user import User
@@ -99,6 +100,25 @@ def test_short_password_returns_400(client):
         json={"username": "bob", "password": "short", "role": "member"},
     )
     assert response.status_code == 400
+
+
+def test_concurrent_duplicate_create_returns_409(client):
+    """The unique index can win the race after has_username() returned False."""
+    with (
+        patch(
+            "api.routers.users.User.has_username",
+            AsyncMock(side_effect=[False, True]),
+        ),
+        patch.object(
+            User, "save", AsyncMock(side_effect=RuntimeError("duplicate username"))
+        ),
+    ):
+        response = client.post(
+            "/api/users",
+            json={"username": "bob", "password": "secret-pass", "role": "member"},
+        )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Username already exists"
 
 
 # ---------------------------------------------------------------------------
@@ -219,13 +239,44 @@ def test_cannot_disable_the_last_active_admin(client):
     assert target.status == "active"
 
 
+def test_patch_vanished_target_returns_404(client):
+    target = _user()
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch(
+            "api.routers.users.repo_query",
+            AsyncMock(return_value={"allowed": False, "exists": False}),
+        ),
+    ):
+        response = client.patch("/api/users/user:1", json={"role": "member"})
+    assert response.status_code == 404
+    assert response.json()["detail"] == "User not found"
+
+
+def test_delete_vanished_target_returns_404(client):
+    target = _user()
+    with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
+        patch("api.routers.users.invalidate_user_sessions"),
+        patch(
+            "api.routers.users.repo_query",
+            AsyncMock(return_value={"allowed": False, "exists": False}),
+        ),
+    ):
+        response = client.delete("/api/users/user:1")
+    assert response.status_code == 404
+    assert response.json()["detail"] == "User not found"
+
+
 # ---------------------------------------------------------------------------
 # Session revocation endpoint
 # ---------------------------------------------------------------------------
 
 
 def test_revoke_sessions_returns_count(client):
+    target = _user()
     with (
+        patch("api.routers.users.User.get", AsyncMock(return_value=target)),
         patch("api.routers.users.Session.revoke_for_user", AsyncMock(return_value=3)),
         patch("api.routers.users.invalidate_user_sessions") as invalidate,
     ):
@@ -367,6 +418,37 @@ def test_member_cannot_manage_users(
     assert response.status_code == 403
 
 
+@pytest.mark.parametrize(
+    ("method", "path", "payload"),
+    [
+        ("delete", "/api/users/source:1", None),
+        ("patch", "/api/users/notebook:1", {"role": "member"}),
+        (
+            "post",
+            "/api/users/source:1/reset-password",
+            {"new_password": "new-secret"},
+        ),
+        ("post", "/api/users/source:1/revoke-sessions", None),
+    ],
+)
+def test_non_user_ids_are_rejected_without_touching_other_rows(
+    client, method, path, payload
+):
+    with (
+        patch("api.routers.users.User.get", AsyncMock()) as get,
+        patch("api.routers.users.repo_query", AsyncMock()) as query,
+    ):
+        response = (
+            getattr(client, method)(path, json=payload)
+            if payload is not None
+            else getattr(client, method)(path)
+        )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "User not found"
+    get.assert_not_awaited()
+    query.assert_not_awaited()
+
+
 def _depends_on(route, dependency) -> bool:
     """Whether a route's dependency tree reaches ``dependency`` anywhere."""
     dependant = getattr(route, "dependant", None)
@@ -455,19 +537,39 @@ def _split_admin_results(results):
     return successes, refusals
 
 
+async def _gather_with_gated_transactions(*factories):
+    """Run the route calls with both transactions forced to start together.
+
+    The barrier sits at the entry of ``_run_admin_transaction``, so neither
+    request can reach the database before the other has entered the same
+    method. Without the transactional guard both would then proceed on the
+    state they read before either committed; with it, exactly one is allowed.
+    """
+    barrier = asyncio.Barrier(len(factories))
+    real_transaction = users_module._run_admin_transaction
+
+    async def gated_transaction(sql, params):
+        await asyncio.wait_for(barrier.wait(), timeout=10)
+        return await real_transaction(sql, params)
+
+    with patch.object(users_module, "_run_admin_transaction", new=gated_transaction):
+        return await asyncio.gather(
+            *(factory() for factory in factories), return_exceptions=True
+        )
+
+
 @_REQUIRES_REAL_DB
 @pytest.mark.asyncio
 async def test_concurrent_demotions_leave_one_active_admin():
     admin_a, admin_b = await _create_concurrent_admins("race-demote")
     try:
-        results = await asyncio.gather(
-            update_user(
+        results = await _gather_with_gated_transactions(
+            lambda: update_user(
                 admin_b.id or "", UserUpdate(role="member"), current_user=admin_a
             ),
-            update_user(
+            lambda: update_user(
                 admin_a.id or "", UserUpdate(role="member"), current_user=admin_b
             ),
-            return_exceptions=True,
         )
         successes, refusals = _split_admin_results(results)
         assert len(successes) == 1
@@ -493,10 +595,9 @@ async def test_concurrent_demotions_leave_one_active_admin():
 async def test_concurrent_deletions_leave_one_active_admin():
     admin_a, admin_b = await _create_concurrent_admins("race-delete")
     try:
-        results = await asyncio.gather(
-            delete_user(admin_b.id or "", current_user=admin_a),
-            delete_user(admin_a.id or "", current_user=admin_b),
-            return_exceptions=True,
+        results = await _gather_with_gated_transactions(
+            lambda: delete_user(admin_b.id or "", current_user=admin_a),
+            lambda: delete_user(admin_a.id or "", current_user=admin_b),
         )
         successes, refusals = _split_admin_results(results)
         assert len(successes) == 1
@@ -516,3 +617,79 @@ async def test_concurrent_deletions_leave_one_active_admin():
         assert remaining[0]["status"] == "active"
     finally:
         await _cleanup_concurrent_admins(admin_a, admin_b)
+
+
+@_REQUIRES_REAL_DB
+@pytest.mark.asyncio
+async def test_delete_non_user_id_does_not_delete_source_row():
+    source = (await repo_query("CREATE source CONTENT { title: 'keep-me' };"))[0]
+    source_id = source["id"]
+    admin = User(id="user:admin", username="admin", password_hash="x", role="admin")
+    try:
+        with pytest.raises(HTTPException) as exc:
+            await delete_user(source_id, current_user=admin)
+        assert exc.value.status_code == 404
+        assert exc.value.detail == "User not found"
+
+        rows = await repo_query(
+            "SELECT * FROM source WHERE id = $id;",
+            {"id": ensure_record_id(source_id)},
+        )
+        assert len(rows) == 1
+    finally:
+        await repo_query("DELETE $id;", {"id": ensure_record_id(source_id)})
+
+
+@_REQUIRES_REAL_DB
+@pytest.mark.asyncio
+async def test_patch_non_user_id_does_not_mutate_notebook():
+    notebook = (
+        await repo_query(
+            "CREATE notebook CONTENT { name: 'keep-me', description: '' };"
+        )
+    )[0]
+    notebook_id = notebook["id"]
+    admin = User(id="user:admin", username="admin", password_hash="x", role="admin")
+    try:
+        with pytest.raises(HTTPException) as exc:
+            await update_user(
+                notebook_id, UserUpdate(role="member"), current_user=admin
+            )
+        assert exc.value.status_code == 404
+        assert exc.value.detail == "User not found"
+
+        rows = await repo_query(
+            "SELECT * FROM notebook WHERE id = $id;",
+            {"id": ensure_record_id(notebook_id)},
+        )
+        assert len(rows) == 1
+        assert rows[0]["name"] == "keep-me"
+    finally:
+        await repo_query("DELETE $id;", {"id": ensure_record_id(notebook_id)})
+
+
+@_REQUIRES_REAL_DB
+@pytest.mark.asyncio
+async def test_patch_vanished_target_creates_no_skeleton_user():
+    missing = _user(uid=f"user:missing-{uuid.uuid4().hex[:8]}")
+    admin = User(id="user:admin", username="admin", password_hash="x", role="admin")
+    try:
+        with patch("api.routers.users.User.get", AsyncMock(return_value=missing)):
+            with pytest.raises(HTTPException) as exc:
+                await update_user(
+                    missing.id or "", UserUpdate(role="member"), current_user=admin
+                )
+        assert exc.value.status_code == 404
+        assert exc.value.detail == "User not found"
+
+        rows = await repo_query(
+            "SELECT * FROM user WHERE id = $id;",
+            {"id": ensure_record_id(missing.id or "")},
+        )
+        assert not rows
+    finally:
+        await repo_query(
+            "DELETE user WHERE id = $id;",
+            {"id": ensure_record_id(missing.id or "")},
+        )
+        await repo_query("DELETE admin_guard:singleton;")

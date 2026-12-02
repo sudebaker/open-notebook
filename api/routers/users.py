@@ -48,7 +48,7 @@ from api.setup_service import (
 )
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.user import Session, User
-from open_notebook.exceptions import InvalidInputError
+from open_notebook.exceptions import InvalidInputError, NotFoundError
 from open_notebook.utils.passwords import hash_password
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -64,6 +64,7 @@ _OWNED_TABLES = OWNERLESS_TABLES
 # other admin as still active. The record is created lazily by UPSERT and has
 # no schema beyond the timestamp.
 _ADMIN_GUARD_ID = "admin_guard:singleton"
+_USER_ID_PREFIX = "user:"
 
 # SurrealDB reports an optimistic transaction conflict as a result string
 # rather than a driver exception. A conflict means another admin mutation won
@@ -116,6 +117,29 @@ def _require_password_policy(password: str) -> None:
         )
 
 
+async def _load_user_or_404(user_id: str) -> User:
+    """Load a user by id, refusing every other table with the same 404.
+
+    ``ObjectModel.get`` is polymorphic: given ``source:abc`` it returns a
+    ``Source``. Acting on that object from a user route would delete or mutate
+    the wrong row (and, for deletion, skip the table's own cleanup), so the id
+    must name a ``user`` record and the loaded object must really be a
+    :class:`User` before anything else runs.
+    """
+    if not user_id.startswith(_USER_ID_PREFIX) or len(user_id) == len(_USER_ID_PREFIX):
+        raise HTTPException(status_code=404, detail="User not found")
+
+    try:
+        target = await User.get(user_id)
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="User not found") from None
+
+    if not isinstance(target, User):
+        raise HTTPException(status_code=404, detail="User not found")
+
+    return target
+
+
 def _update_transaction_sql() -> str:
     """Update a user only when the last active admin would remain.
 
@@ -128,17 +152,18 @@ def _update_transaction_sql() -> str:
         "BEGIN TRANSACTION;",
         f"UPSERT {_ADMIN_GUARD_ID} SET touched_at = time::now();",
         "LET $target_row = (SELECT * FROM $user_id);",
+        "LET $exists = (array::len($target_row) > 0);",
         "LET $other = (SELECT id FROM user WHERE role = 'admin' "
         "AND status = 'active' AND id != $user_id LIMIT 1);",
-        "LET $removing = (array::len($target_row) > 0 "
+        "LET $removing = ($exists = true "
         "AND $target_row[0].role = 'admin' "
         "AND $target_row[0].status = 'active' "
         "AND (($data.role != NONE AND $data.role != 'admin') "
         "OR ($data.status != NONE AND $data.status != 'active')));",
-        "LET $allowed = ($removing = false OR array::len($other) > 0);",
-        "IF $allowed { UPDATE $user_id MERGE $data; "
-        "UPDATE $user_id SET updated = time::now(); };",
-        "RETURN { allowed: $allowed };",
+        "LET $allowed = ($exists = true "
+        "AND ($removing = false OR array::len($other) > 0));",
+        "IF $allowed { UPDATE $user_id MERGE $data; };",
+        "RETURN { allowed: $allowed, exists: $exists };",
         "COMMIT TRANSACTION;",
     ]
     return "\n".join(statements)
@@ -158,12 +183,14 @@ def _delete_transaction_sql() -> str:
         "BEGIN TRANSACTION;",
         f"UPSERT {_ADMIN_GUARD_ID} SET touched_at = time::now();",
         "LET $target_row = (SELECT * FROM $user_id);",
+        "LET $exists = (array::len($target_row) > 0);",
         "LET $other = (SELECT id FROM user WHERE role = 'admin' "
         "AND status = 'active' AND id != $user_id LIMIT 1);",
-        "LET $removing = (array::len($target_row) > 0 "
+        "LET $removing = ($exists = true "
         "AND $target_row[0].role = 'admin' "
         "AND $target_row[0].status = 'active');",
-        "LET $allowed = ($removing = false OR array::len($other) > 0);",
+        "LET $allowed = ($exists = true "
+        "AND ($removing = false OR array::len($other) > 0));",
         "IF $allowed {",
         *(
             f"  UPDATE {table} SET owner = $admin_id WHERE owner = $user_id;"
@@ -172,7 +199,7 @@ def _delete_transaction_sql() -> str:
         "  DELETE session WHERE user = $user_id;",
         "  DELETE $user_id;",
         "};",
-        "RETURN { allowed: $allowed };",
+        "RETURN { allowed: $allowed, exists: $exists };",
         "COMMIT TRANSACTION;",
     ]
     return "\n".join(statements)
@@ -199,7 +226,22 @@ async def create_user(payload: UserCreate, current_user: User = Depends(require_
         role=payload.role,
         status="active",
     )
-    await user.save()
+    try:
+        await user.save()
+    except Exception as exc:
+        # The explicit has_username() check above is read-then-write: two
+        # concurrent creates can both pass it. The unique username index is
+        # the real arbiter, so a failed insert that now resolves to an
+        # existing username is the same duplicate and gets the same 409.
+        try:
+            duplicate = await User.has_username(username)
+        except Exception:
+            duplicate = False
+        if duplicate:
+            raise HTTPException(
+                status_code=409, detail="Username already exists"
+            ) from exc
+        raise
     return user_response(user)
 
 
@@ -216,7 +258,7 @@ async def update_user(
     and the update run in one transaction guarded by a shared record, so
     concurrent removals cannot both pass the check.
     """
-    target = await User.get(user_id)
+    target = await _load_user_or_404(user_id)
 
     data = payload.model_dump(exclude_none=True)
     if not data:
@@ -229,6 +271,8 @@ async def update_user(
             "data": data,
         },
     )
+    if not result.get("exists", True):
+        raise HTTPException(status_code=404, detail="User not found")
     if not result.get("allowed"):
         raise HTTPException(
             status_code=409,
@@ -258,7 +302,7 @@ async def delete_user(user_id: str, current_user: User = Depends(require_admin))
     active administrator is refused with 409 by the same transactional guard
     used for demotion.
     """
-    target = await User.get(user_id)
+    target = await _load_user_or_404(user_id)
 
     if target.id == current_user.id:
         raise HTTPException(
@@ -273,6 +317,8 @@ async def delete_user(user_id: str, current_user: User = Depends(require_admin))
             "user_id": ensure_record_id(target.id or user_id),
         },
     )
+    if not result.get("exists", True):
+        raise HTTPException(status_code=404, detail="User not found")
     if not result.get("allowed"):
         raise HTTPException(
             status_code=409,
@@ -295,7 +341,7 @@ async def reset_password(
     current_user: User = Depends(require_admin),
 ):
     """Replace an account's password and revoke every existing session."""
-    target = await User.get(user_id)
+    target = await _load_user_or_404(user_id)
     _require_password_policy(payload.new_password)
 
     target.password_hash = hash_password(payload.new_password)
@@ -311,6 +357,7 @@ async def reset_password(
 @router.post("/{user_id}/revoke-sessions")
 async def revoke_sessions(user_id: str, current_user: User = Depends(require_admin)):
     """Revoke every session belonging to an account and report the count."""
-    revoked = await Session.revoke_for_user(user_id)
-    invalidate_user_sessions(user_id)
+    target = await _load_user_or_404(user_id)
+    revoked = await Session.revoke_for_user(target.id or user_id)
+    invalidate_user_sessions(target.id or user_id)
     return {"message": "Sessions revoked", "revoked": revoked}
