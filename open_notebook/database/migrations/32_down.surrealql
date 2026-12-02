@@ -1,0 +1,19 @@
+-- Migration 32 rollback: drop the owner indexes and fields.
+-- Indexes first, then the fields they cover, so nothing refers to a column
+-- that no longer exists. Existing rows are untouched.
+
+REMOVE INDEX IF EXISTS idx_notebook_owner ON TABLE notebook;
+REMOVE INDEX IF EXISTS idx_source_owner ON TABLE source;
+REMOVE INDEX IF EXISTS idx_note_owner ON TABLE note;
+REMOVE INDEX IF EXISTS idx_source_insight_owner ON TABLE source_insight;
+REMOVE INDEX IF EXISTS idx_chat_session_owner ON TABLE chat_session;
+REMOVE INDEX IF EXISTS idx_research_candidate_owner ON TABLE research_candidate;
+REMOVE INDEX IF EXISTS idx_episode_owner ON TABLE episode;
+
+REMOVE FIELD IF EXISTS owner ON TABLE notebook;
+REMOVE FIELD IF EXISTS owner ON TABLE source;
+REMOVE FIELD IF EXISTS owner ON TABLE note;
+REMOVE FIELD IF EXISTS owner ON TABLE source_insight;
+REMOVE FIELD IF EXISTS owner ON TABLE chat_session;
+REMOVE FIELD IF EXISTS owner ON TABLE research_candidate;
+REMOVE FIELD IF EXISTS owner ON TABLE episode;

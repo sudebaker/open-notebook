@@ -13,7 +13,7 @@ from pydantic import field_validator
 from surrealdb import RecordID
 
 from open_notebook.database.repository import ensure_record_id, repo_query
-from open_notebook.domain.base import ObjectModel
+from open_notebook.domain.base import OwnedObjectModel
 from open_notebook.exceptions import DatabaseOperationError, InvalidInputError
 
 
@@ -40,7 +40,7 @@ def fetch_status(full_text: Optional[str]) -> str:
     return "ok" if full_text.strip() else "empty"
 
 
-class ResearchCandidate(ObjectModel):
+class ResearchCandidate(OwnedObjectModel):
     """One web hit from a research search session."""
 
     table_name: ClassVar[str] = "research_candidate"

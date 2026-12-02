@@ -1,0 +1,26 @@
+-- Migration 32: owner fields for user-authored content (multi-user, phase 1)
+-- Every table that holds something a user created gets an optional owner.
+-- Existing rows stay ownerless (NULL) until the application assigns them; the
+-- field is optional so the migration never requires an empty database.
+-- Indexes make "everything owned by user X" a single-column lookup.
+
+DEFINE FIELD IF NOT EXISTS owner ON TABLE notebook TYPE option<record<user>>;
+DEFINE INDEX IF NOT EXISTS idx_notebook_owner ON TABLE notebook COLUMNS owner CONCURRENTLY;
+
+DEFINE FIELD IF NOT EXISTS owner ON TABLE source TYPE option<record<user>>;
+DEFINE INDEX IF NOT EXISTS idx_source_owner ON TABLE source COLUMNS owner CONCURRENTLY;
+
+DEFINE FIELD IF NOT EXISTS owner ON TABLE note TYPE option<record<user>>;
+DEFINE INDEX IF NOT EXISTS idx_note_owner ON TABLE note COLUMNS owner CONCURRENTLY;
+
+DEFINE FIELD IF NOT EXISTS owner ON TABLE source_insight TYPE option<record<user>>;
+DEFINE INDEX IF NOT EXISTS idx_source_insight_owner ON TABLE source_insight COLUMNS owner CONCURRENTLY;
+
+DEFINE FIELD IF NOT EXISTS owner ON TABLE chat_session TYPE option<record<user>>;
+DEFINE INDEX IF NOT EXISTS idx_chat_session_owner ON TABLE chat_session COLUMNS owner CONCURRENTLY;
+
+DEFINE FIELD IF NOT EXISTS owner ON TABLE research_candidate TYPE option<record<user>>;
+DEFINE INDEX IF NOT EXISTS idx_research_candidate_owner ON TABLE research_candidate COLUMNS owner CONCURRENTLY;
+
+DEFINE FIELD IF NOT EXISTS owner ON TABLE episode TYPE option<record<user>>;
+DEFINE INDEX IF NOT EXISTS idx_episode_owner ON TABLE episode COLUMNS owner CONCURRENTLY;

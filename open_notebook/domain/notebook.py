@@ -10,7 +10,7 @@ from surreal_commands import submit_command
 from surrealdb import RecordID
 
 from open_notebook.database.repository import ensure_record_id, repo_query
-from open_notebook.domain.base import ObjectModel
+from open_notebook.domain.base import ObjectModel, OwnedObjectModel
 from open_notebook.exceptions import (
     DatabaseOperationError,
     InvalidInputError,
@@ -33,7 +33,7 @@ def _is_transaction_conflict(error: BaseException) -> bool:
     return any("can be retried" in str(err).lower() for err in (error, cause) if err)
 
 
-class Notebook(ObjectModel):
+class Notebook(OwnedObjectModel):
     table_name: ClassVar[str] = "notebook"
     name: str
     description: str
@@ -356,7 +356,7 @@ class SourceEmbedding(ObjectModel):
             raise DatabaseOperationError(e)
 
 
-class SourceInsight(ObjectModel):
+class SourceInsight(OwnedObjectModel):
     table_name: ClassVar[str] = "source_insight"
     insight_type: str
     content: str
@@ -447,7 +447,7 @@ def is_replaceable_source_title(
     return title == fallback_source_title(url, file_path)
 
 
-class Source(ObjectModel):
+class Source(OwnedObjectModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     table_name: ClassVar[str] = "source"
@@ -752,7 +752,7 @@ class Source(ObjectModel):
         return deleted
 
 
-class Note(ObjectModel):
+class Note(OwnedObjectModel):
     table_name: ClassVar[str] = "note"
     title: Optional[str] = None
     note_type: Optional[Literal["human", "ai"]] = None
@@ -819,9 +819,9 @@ class Note(ObjectModel):
             )
 
 
-class ChatSession(ObjectModel):
+class ChatSession(OwnedObjectModel):
     table_name: ClassVar[str] = "chat_session"
-    nullable_fields: ClassVar[set[str]] = {"model_override"}
+    nullable_fields: ClassVar[set[str]] = {"model_override", "owner"}
     title: Optional[str] = None
     model_override: Optional[str] = None
 

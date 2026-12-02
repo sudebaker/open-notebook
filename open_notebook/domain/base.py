@@ -11,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 from pydantic_core import PydanticUndefined
+from surrealdb import RecordID
 
 from open_notebook.database.repository import (
     ensure_record_id,
@@ -244,6 +245,63 @@ class ObjectModel(BaseModel):
         if isinstance(value, str):
             return datetime.fromisoformat(value.replace("Z", "+00:00"))
         return value
+
+
+class OwnedObjectModel(ObjectModel):
+    """Base for models whose rows can belong to a user.
+
+    `owner` is optional: rows created before ownership existed, and rows the
+    application chooses not to assign, stay ownerless. It is listed in
+    `nullable_fields` so `save()` writes an explicit NONE for an ownerless row
+    instead of dropping the key, which keeps the row ownerless on re-save.
+    """
+
+    owner: Optional[Union[str, RecordID]] = None
+    nullable_fields: ClassVar[set[str]] = {"owner"}
+
+    @field_validator("owner", mode="before")
+    @classmethod
+    def parse_owner(cls, value):
+        """Store a non-empty owner as a RecordID; None/"" stays None."""
+        if isinstance(value, str):
+            return ensure_record_id(value) if value else None
+        return value
+
+    @classmethod
+    async def get_all_for_owner(
+        cls: Type[T], owner_id: str, order_by: Optional[str] = None
+    ) -> List[T]:
+        """Select every row whose `owner` is `owner_id`.
+
+        This is a filter, not a permission check: it returns whatever the
+        given owner owns, so callers must authorize the request (i.e. only
+        pass the authenticated user's id) before calling it.
+        """
+        if not owner_id:
+            raise InvalidInputError("owner_id cannot be empty")
+        if not cls.table_name:
+            raise InvalidInputError(
+                "get_all_for_owner() must be called from a specific model class"
+            )
+
+        validated_order_by = cls._validate_order_by(order_by) if order_by else None
+        query = f"SELECT * FROM {cls.table_name} WHERE owner = $owner_id"
+        if validated_order_by:
+            query += f" ORDER BY {validated_order_by}"
+
+        try:
+            result = await repo_query(query, {"owner_id": ensure_record_id(owner_id)})
+            objects = []
+            for obj in result:
+                try:
+                    objects.append(cls(**obj))
+                except Exception as e:
+                    logger.critical(f"Error creating object: {str(e)}")
+            return objects
+        except Exception as e:
+            logger.error(f"Error fetching {cls.table_name} for owner: {str(e)}")
+            logger.exception(e)
+            raise DatabaseOperationError(e)
 
 
 class RecordModel(BaseModel):
