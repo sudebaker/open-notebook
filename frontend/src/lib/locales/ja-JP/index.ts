@@ -255,6 +255,8 @@ export const jaJP = {
     noUsers: "ユーザーが見つかりません。",
     adminOnly: "管理者アクセスが必要です",
     adminOnlyDesc: "このセクションを開けるのは管理者だけです。必要な場合は管理者にアクセスを依頼してください。",
+    usernameTaken: "このユーザー名は既に使用されています。別の名前を選んでください。",
+    createUserHint: "ユーザー名、パスワード、ロールを指定してアカウントを作成します。",
     enable: "有効にする",
     disable: "無効にする",
     loadFailed: "ユーザーを読み込めませんでした",

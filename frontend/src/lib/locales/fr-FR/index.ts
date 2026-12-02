@@ -255,6 +255,8 @@ export const frFR = {
     noUsers: "Aucun utilisateur trouvé.",
     adminOnly: "Accès administrateur requis",
     adminOnlyDesc: "Seuls les administrateurs peuvent ouvrir cette section. Demandez l'accès à un administrateur si nécessaire.",
+    usernameTaken: "Ce nom d'utilisateur est déjà pris. Choisissez-en un autre.",
+    createUserHint: "Créez un compte avec un nom d'utilisateur, un mot de passe et un rôle.",
     enable: "Activer",
     disable: "Désactiver",
     loadFailed: "Échec du chargement des utilisateurs",

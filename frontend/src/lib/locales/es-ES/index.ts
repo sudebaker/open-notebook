@@ -255,6 +255,8 @@ export const esES = {
     noUsers: "No se encontraron usuarios.",
     adminOnly: "Se requiere acceso de administrador",
     adminOnlyDesc: "Solo los administradores pueden abrir esta sección. Pide acceso a un administrador si lo necesitas.",
+    usernameTaken: "Ese nombre de usuario ya está en uso. Elige otro.",
+    createUserHint: "Crea una cuenta con un nombre de usuario, una contraseña y un rol.",
     enable: "Activar",
     disable: "Desactivar",
     loadFailed: "No se pudieron cargar los usuarios",

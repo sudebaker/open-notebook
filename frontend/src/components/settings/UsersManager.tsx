@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/select'
 import { useToast } from '@/lib/hooks/use-toast'
 import { useTranslation } from '@/lib/hooks/use-translation'
+import { useAuthStore } from '@/lib/stores/auth-store'
 import {
   createUser,
   deleteUser,
@@ -70,7 +71,17 @@ function describeUserError(
 ): string {
   const status = errorStatus(error)
   if (status === 409) {
-    return translate('users.lastAdminError')
+    const detail = errorDetail(error)
+    // Create answers 409 for a duplicate username; role/status changes answer
+    // 409 when the last active administrator would disappear. They are very
+    // different problems and must not share one message.
+    if (detail && /username already exists/i.test(detail)) {
+      return translate('users.usernameTaken')
+    }
+    if (detail && /last active administrator/i.test(detail)) {
+      return translate('users.lastAdminError')
+    }
+    return translate('users.requestFailed')
   }
   if (status === 400) {
     const detail = errorDetail(error)
@@ -85,16 +96,17 @@ function describeUserError(
   return translate('users.requestFailed')
 }
 
-function formatCreated(value: string | null): string {
+function formatCreated(value: string | null, locale: string): string {
   if (!value) return '—'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString()
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(locale)
 }
 
 export function UsersManager() {
-  const { t } = useTranslation()
+  const { t, language } = useTranslation()
   const { toast } = useToast()
   const queryClient = useQueryClient()
+  const currentUser = useAuthStore((state) => state.user)
 
   const { data: users, isLoading, isError, refetch } = useQuery({
     queryKey: USERS_QUERY_KEY,
@@ -244,6 +256,7 @@ export function UsersManager() {
   }
 
   const rows = users ?? []
+  const isSelf = (user: User) => user.id === currentUser?.id
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -256,7 +269,12 @@ export function UsersManager() {
             <p className="text-muted-foreground mt-1">{t('users.description')}</p>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => refetch()}>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={t('common.refresh')}
+              onClick={() => refetch()}
+            >
               <RefreshCw className="h-4 w-4" />
             </Button>
             <Button onClick={openCreateDialog}>
@@ -333,7 +351,7 @@ export function UsersManager() {
                       <Select
                         value={user.role}
                         onValueChange={(role) => handleRoleChange(user, role)}
-                        disabled={updateMutation.isPending}
+                        disabled={updateMutation.isPending || isSelf(user)}
                       >
                         <SelectTrigger
                           size="sm"
@@ -356,13 +374,14 @@ export function UsersManager() {
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
-                      {formatCreated(user.created)}
+                      {formatCreated(user.created, language)}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center justify-end gap-2">
                         <Button
                           variant="outline"
                           size="sm"
+                          aria-label={`${t('users.resetPassword')}: ${user.username}`}
                           onClick={() => openResetDialog(user)}
                         >
                           {t('users.resetPassword')}
@@ -370,6 +389,7 @@ export function UsersManager() {
                         <Button
                           variant="outline"
                           size="sm"
+                          aria-label={`${t('users.revokeSessions')}: ${user.username}`}
                           onClick={() => revokeMutation.mutate(user.id)}
                           disabled={revokeMutation.isPending}
                         >
@@ -378,8 +398,13 @@ export function UsersManager() {
                         <Button
                           variant="outline"
                           size="sm"
+                          aria-label={`${
+                            user.status === 'active'
+                              ? t('users.disable')
+                              : t('users.enable')
+                          }: ${user.username}`}
                           onClick={() => handleToggleStatus(user)}
-                          disabled={updateMutation.isPending}
+                          disabled={updateMutation.isPending || isSelf(user)}
                         >
                           {user.status === 'active'
                             ? t('users.disable')
@@ -388,6 +413,7 @@ export function UsersManager() {
                         <Button
                           variant="destructive"
                           size="sm"
+                          aria-label={`${t('users.deleteUser')}: ${user.username}`}
                           onClick={() => setDeleteTarget(user)}
                         >
                           {t('users.deleteUser')}
@@ -414,7 +440,7 @@ export function UsersManager() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('users.addUser')}</DialogTitle>
-            <DialogDescription>{t('users.description')}</DialogDescription>
+            <DialogDescription>{t('users.createUserHint')}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreate} className="space-y-4">
             <div className="space-y-2">

@@ -255,6 +255,8 @@ export const caES = {
     noUsers: "No s'han trobat usuaris.",
     adminOnly: "Cal accés d'administrador",
     adminOnlyDesc: "Només els administradors poden obrir aquesta secció. Demana accés a un administrador si el necessites.",
+    usernameTaken: "Aquest nom d'usuari ja està en ús. Tria'n un altre.",
+    createUserHint: "Crea un compte amb un nom d'usuari, una contrasenya i un rol.",
     enable: "Activa",
     disable: "Desactiva",
     loadFailed: "No s'han pogut carregar els usuaris",

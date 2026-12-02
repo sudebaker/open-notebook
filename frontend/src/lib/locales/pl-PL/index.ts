@@ -255,6 +255,8 @@ export const plPL = {
     noUsers: "Nie znaleziono użytkowników.",
     adminOnly: "Wymagany dostęp administratora",
     adminOnlyDesc: "Tylko administratorzy mogą otworzyć tę sekcję. Poproś administratora o dostęp, jeśli go potrzebujesz.",
+    usernameTaken: "Ta nazwa użytkownika jest już zajęta. Wybierz inną.",
+    createUserHint: "Utwórz konto z nazwą użytkownika, hasłem i rolą.",
     enable: "Włącz",
     disable: "Wyłącz",
     loadFailed: "Nie udało się załadować użytkowników",

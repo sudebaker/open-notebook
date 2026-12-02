@@ -255,6 +255,8 @@ export const ptBR = {
     noUsers: "Nenhum usuário encontrado.",
     adminOnly: "Acesso de administrador necessário",
     adminOnlyDesc: "Somente administradores podem abrir esta seção. Peça acesso a um administrador se precisar.",
+    usernameTaken: "Esse nome de usuário já está em uso. Escolha outro.",
+    createUserHint: "Crie uma conta com nome de usuário, senha e função.",
     enable: "Ativar",
     disable: "Desativar",
     loadFailed: "Falha ao carregar usuários",

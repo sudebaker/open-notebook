@@ -255,6 +255,8 @@ export const itIT = {
     noUsers: "Nessun utente trovato.",
     adminOnly: "Accesso amministratore richiesto",
     adminOnlyDesc: "Solo gli amministratori possono aprire questa sezione. Chiedi l'accesso a un amministratore se ne hai bisogno.",
+    usernameTaken: "Questo nome utente è già in uso. Scegline un altro.",
+    createUserHint: "Crea un account con nome utente, password e ruolo.",
     enable: "Attiva",
     disable: "Disattiva",
     loadFailed: "Impossibile caricare gli utenti",

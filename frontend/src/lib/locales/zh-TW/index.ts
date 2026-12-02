@@ -255,6 +255,8 @@ export const zhTW = {
     noUsers: "找不到使用者。",
     adminOnly: "需要管理員存取權",
     adminOnlyDesc: "只有管理員可以開啟此區段。如需存取，請聯絡管理員。",
+    usernameTaken: "該使用者名稱已被使用。請選擇其他名稱。",
+    createUserHint: "使用使用者名稱、密碼和角色建立帳號。",
     enable: "啟用",
     disable: "停用",
     loadFailed: "載入使用者失敗",

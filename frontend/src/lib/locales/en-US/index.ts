@@ -253,6 +253,8 @@ export const enUS = {
     noUsers: "No users found.",
     adminOnly: "Administrator access required",
     adminOnlyDesc: "Only administrators can open this section. Ask an administrator if you need access.",
+    usernameTaken: "That username is already taken. Choose another one.",
+    createUserHint: "Create an account with a username, password and role.",
     enable: "Enable",
     disable: "Disable",
     loadFailed: "Failed to load users",

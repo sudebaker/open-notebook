@@ -258,6 +258,8 @@ export const deDE = {
     noUsers: "Keine Benutzer gefunden.",
     adminOnly: "Administratorzugriff erforderlich",
     adminOnlyDesc: "Nur Administratoren können diesen Bereich öffnen. Bitte einen Administrator um Zugriff, falls nötig.",
+    usernameTaken: "Dieser Benutzername ist bereits vergeben. Wähle einen anderen.",
+    createUserHint: "Erstelle ein Konto mit Benutzername, Passwort und Rolle.",
     enable: "Aktivieren",
     disable: "Deaktivieren",
     loadFailed: "Benutzer konnten nicht geladen werden",

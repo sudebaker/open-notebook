@@ -255,6 +255,8 @@ export const trTR = {
     noUsers: "Kullanıcı bulunamadı.",
     adminOnly: "Yönetici erişimi gerekli",
     adminOnlyDesc: "Bu bölümü yalnızca yöneticiler açabilir. Erişime ihtiyacınız varsa bir yöneticiden isteyin.",
+    usernameTaken: "Bu kullanıcı adı zaten alınmış. Başka bir tane seçin.",
+    createUserHint: "Kullanıcı adı, parola ve rolle bir hesap oluşturun.",
     enable: "Etkinleştir",
     disable: "Devre dışı bırak",
     loadFailed: "Kullanıcılar yüklenemedi",

@@ -81,6 +81,28 @@ describe('UsersManager', () => {
     )
   })
 
+  it('explains a duplicate username instead of a last-admin conflict', async () => {
+    vi.mocked(createUser).mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: { detail: 'Username already exists' },
+      },
+    })
+    renderManager()
+    await screen.findByText('alice')
+
+    fireEvent.click(screen.getByRole('button', { name: 'users.addUser' }))
+    fireEvent.change(screen.getByLabelText('users.username'), {
+      target: { value: 'alice' },
+    })
+    fireEvent.change(screen.getByLabelText('auth.password'), {
+      target: { value: 'password123' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'common.add' }))
+
+    expect(await screen.findByText('users.usernameTaken')).toBeInTheDocument()
+  })
+
   it('revokes the sessions of a user', async () => {
     renderManager()
     await screen.findByText('alice')

@@ -255,6 +255,8 @@ export const zhCN = {
     noUsers: "未找到用户。",
     adminOnly: "需要管理员访问权限",
     adminOnlyDesc: "只有管理员可以打开此部分。如需访问，请联系管理员。",
+    usernameTaken: "该用户名已被占用。请选择其他用户名。",
+    createUserHint: "使用用户名、密码和角色创建账户。",
     enable: "启用",
     disable: "禁用",
     loadFailed: "加载用户失败",
