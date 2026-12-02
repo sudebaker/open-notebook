@@ -106,17 +106,15 @@ def test_migration_32_is_registered():
         for index, migration in enumerate(manager.up_migrations)
         if migration.sql == up.sql
     )
-    # 1-29 plus 31 (the other PR) and this one: migration 30 is not in this
-    # branch, so 32 is the 31st registered entry (position 30). Once PR #18
-    # lands the same assertions hold at position 31; the count follows the
-    # numeric prefix rather than a hardcoded list length.
+    # Pin position by the numeric prefix rather than by list length: a later
+    # migration (33, 34…) shifts the last index but must not move migration 32.
+    # The count follows the numeric prefix, not a hardcoded list length.
     numbered_up = sorted(
         int(path.name.split(".")[0])
         for path in MIGRATIONS_DIR.glob("*.surrealql")
         if not path.name.endswith("_down.surrealql")
     )
     assert index == numbered_up.index(32)
-    assert index == len(manager.up_migrations) - 1
     assert (
         "DEFINE FIELD IF NOT EXISTS owner ON TABLE notebook"
         in manager.up_migrations[index].sql
