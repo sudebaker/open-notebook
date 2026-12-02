@@ -13,6 +13,7 @@ from api.podcast_service import (
     PodcastService,
 )
 from open_notebook.ai.models import Model
+from open_notebook.domain.notebook import Notebook
 from open_notebook.domain.user import User
 from open_notebook.exceptions import OpenNotebookError
 from open_notebook.podcasts.audio_paths import resolve_contained_audio_path
@@ -134,6 +135,12 @@ async def generate_podcast(
     Returns immediately with job ID for status tracking.
     """
     try:
+        # A notebook the caller cannot see is indistinguishable from a
+        # missing one (404), and the job is never queued: submit_generation_job
+        # would otherwise build the episode from that notebook's sources.
+        if request.notebook_id:
+            await get_owned_or_404(Notebook, request.notebook_id, current_user)
+
         job_id = await PodcastService.submit_generation_job(
             episode_profile_name=request.episode_profile,
             speaker_profile_name=request.speaker_profile,
