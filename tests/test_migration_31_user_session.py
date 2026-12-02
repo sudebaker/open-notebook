@@ -7,15 +7,34 @@ that already carries unrelated data, as the migration playbook requires: the
 new tables must coexist with existing rows and never require an empty database.
 """
 
+import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 from surrealdb import AsyncSurreal
 
-from open_notebook.database.async_migrate import AsyncMigrationManager
+from open_notebook.database.async_migrate import AsyncMigration, AsyncMigrationManager
 
-MIGRATION = Path("open_notebook/database/migrations/31.surrealql")
+MIGRATIONS_DIR = Path("open_notebook/database/migrations")
+MIGRATION = MIGRATIONS_DIR / "31.surrealql"
+
+
+def numbered_migration_files(direction: str) -> list[tuple[int, Path]]:
+    """Existing migration files for one direction, sorted by numeric prefix.
+
+    ``direction`` is ``"up"`` (``N.surrealql``) or ``"down"``
+    (``N_down.surrealql``). The numeric prefix is the database version that
+    ``AsyncMigrationRunner`` maps to a list position.
+    """
+    suffix = "" if direction == "up" else "_down"
+    pattern = re.compile(rf"^(\d+){suffix}\.surrealql$")
+    numbered = []
+    for path in MIGRATIONS_DIR.glob("*.surrealql"):
+        match = pattern.match(path.name)
+        if match:
+            numbered.append((int(match.group(1)), path))
+    return sorted(numbered)
 
 
 def test_migration_31_defines_user_and_session():
@@ -30,6 +49,14 @@ def test_migration_31_defines_user_and_session():
     assert (
         'DEFINE FIELD IF NOT EXISTS status ON TABLE user TYPE string DEFAULT "active"'
         ' ASSERT $value IN ["active", "disabled"];' in sql
+    )
+    assert (
+        "DEFINE FIELD IF NOT EXISTS created ON user DEFAULT time::now()"
+        " VALUE $before OR time::now();" in sql
+    )
+    assert (
+        "DEFINE FIELD IF NOT EXISTS updated ON user DEFAULT time::now()"
+        " VALUE time::now();" in sql
     )
     assert (
         "DEFINE INDEX IF NOT EXISTS idx_user_username ON TABLE user COLUMNS username"
@@ -49,6 +76,14 @@ def test_migration_31_defines_user_and_session():
         in sql
     )
     assert (
+        "DEFINE FIELD IF NOT EXISTS created ON session DEFAULT time::now()"
+        " VALUE $before OR time::now();" in sql
+    )
+    assert (
+        "DEFINE FIELD IF NOT EXISTS updated ON session DEFAULT time::now()"
+        " VALUE time::now();" in sql
+    )
+    assert (
         "DEFINE INDEX IF NOT EXISTS idx_session_token_hash ON TABLE session"
         " COLUMNS token_hash UNIQUE CONCURRENTLY;" in sql
     )
@@ -65,9 +100,8 @@ def test_migration_31_defines_user_and_session():
 def registered_index(manager: AsyncMigrationManager) -> int:
     """Locate migration 31 by content, not by absolute list position.
 
-    Migration 30 ships in a separate PR (#18). Depending on merge order the
-    manager holds 30 (1-29 + 31) or 31 entries, but the up/down lists must stay
-    aligned and migration 31 must remain the latest registered one.
+    Migration 30 ships in a separate PR (#18), so the absolute index depends on
+    merge order; this helper must keep working before and after that rebase.
     """
     indexes = [
         index
@@ -82,13 +116,47 @@ def test_migration_31_is_registered_with_a_down_file() -> None:
     manager = AsyncMigrationManager()
     assert len(manager.up_migrations) == len(manager.down_migrations)
     index = registered_index(manager)
-    # Appended last: no later migration is registered on top of it.
-    assert index == len(manager.up_migrations) - 1
+    up_numbers = [number for number, _ in numbered_migration_files("up")]
+    # Its position follows migration 29 and matches its own numeric prefix
+    # among the files that exist today (30 may close the gap later).
+    assert index > up_numbers.index(29)
+    assert index == up_numbers.index(31)
     assert "DEFINE TABLE IF NOT EXISTS session SCHEMAFULL;" in (
         manager.up_migrations[index].sql
     )
     assert "REMOVE TABLE IF EXISTS session;" in manager.down_migrations[index].sql
-    assert Path("open_notebook/database/migrations/31_down.surrealql").exists()
+    assert (MIGRATIONS_DIR / "31_down.surrealql").exists()
+
+
+def test_registered_migrations_are_in_numeric_order() -> None:
+    """Registration order must follow numeric prefixes, not merge order.
+
+    ``AsyncMigrationRunner`` maps database version N to list index N - 1. If a
+    rebase appended migration 30 after migration 31, version 30 would map to the
+    wrong entry and be silently skipped. Every existing file must be registered
+    at its numeric position, in both directions.
+    """
+    manager = AsyncMigrationManager()
+    for direction, registered in (
+        ("up", manager.up_migrations),
+        ("down", manager.down_migrations),
+    ):
+        numbered = numbered_migration_files(direction)
+        numbers = [number for number, _ in numbered]
+        assert numbers == sorted(set(numbers)), (
+            f"{direction}: unexpected duplicate numeric prefixes"
+        )
+        assert len(registered) == len(numbered), (
+            f"{direction}: {len(registered)} migrations registered but"
+            f" {len(numbered)} files exist"
+        )
+        for position, ((number, path), migration) in enumerate(
+            zip(numbered, registered)
+        ):
+            assert migration.sql == AsyncMigration.from_file(str(path)).sql, (
+                f"{direction} list position {position} must hold migration"
+                f" {number} ({path.name})"
+            )
 
 
 def migration_31() -> tuple[Any, Any]:

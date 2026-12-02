@@ -25,6 +25,7 @@ def migration_29() -> tuple[Any, Any]:
     assert len(indexes) == 1
     assert len(manager.up_migrations) == len(manager.down_migrations)
     index = indexes[0]
+    assert index == 28
     up, down = manager.up_migrations[index], manager.down_migrations[index]
     assert "REMOVE TABLE" in down.sql
     return up, down
