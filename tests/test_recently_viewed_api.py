@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from open_notebook.domain.notebook import Source
+from open_notebook.domain.notebook import Notebook, Source
 
 
 @pytest.fixture
@@ -57,7 +57,7 @@ class TestRecentlyViewedApi:
         ]
 
     @patch("api.routers.notebooks.repo_query", new_callable=AsyncMock)
-    def test_recently_viewed_honors_limit(self, mock_repo_query, client):
+    def test_recently_viewed_honors_limit(self, mock_repo_query, client, default_user):
         mock_repo_query.side_effect = [
             [
                 {
@@ -91,8 +91,12 @@ class TestRecentlyViewedApi:
         data = response.json()
         assert [item["id"] for item in data] == ["source:1", "notebook:1"]
         assert len(data) == 2
-        assert mock_repo_query.await_args_list[0].args[1] == {"limit": 2}
-        assert mock_repo_query.await_args_list[1].args[1] == {"limit": 2}
+        assert mock_repo_query.await_args_list[0].args[1]["limit"] == 2
+        assert mock_repo_query.await_args_list[1].args[1]["limit"] == 2
+        # The owner filter must be present on both queries.
+        for call in mock_repo_query.await_args_list:
+            assert "owner = $owner_id" in call.args[0]
+            assert str(call.args[1]["owner_id"]) == default_user.id
 
     @patch("api.routers.notebooks.repo_query", new_callable=AsyncMock)
     def test_recently_viewed_empty_when_no_view_history(self, mock_repo_query, client):
@@ -104,7 +108,9 @@ class TestRecentlyViewedApi:
         assert response.json() == []
 
     @patch("api.routers.notebooks.repo_query", new_callable=AsyncMock)
-    def test_get_notebook_stamps_last_viewed_at(self, mock_repo_query, client):
+    def test_get_notebook_stamps_last_viewed_at(
+        self, mock_repo_query, client, default_user
+    ):
         mock_repo_query.side_effect = [
             [
                 {
@@ -120,8 +126,18 @@ class TestRecentlyViewedApi:
             ],
             [],
         ]
+        owned = Notebook(
+            id="notebook:1",
+            name="Notebook",
+            description="",
+            owner=default_user.id,
+        )
 
-        response = client.get("/api/notebooks/notebook:1")
+        with patch(
+            "api.routers.notebooks.get_owned_or_404",
+            AsyncMock(return_value=owned),
+        ):
+            response = client.get("/api/notebooks/notebook:1")
 
         assert response.status_code == 200
         assert (

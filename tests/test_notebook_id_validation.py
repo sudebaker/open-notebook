@@ -23,6 +23,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from open_notebook.domain.notebook import Notebook
+from open_notebook.exceptions import NotFoundError
+
 # The driver message that used to be returned to the client as a 500.
 SURREALDB_PARSE_ERROR = "invalid string provided for parse"
 
@@ -86,7 +89,7 @@ def test_get_notebook_400_does_not_echo_the_id(mock_repo_query, client):
 
 
 @patch("api.routers.notebooks.repo_query", new_callable=AsyncMock)
-def test_get_notebook_prefixed_id_still_works(mock_repo_query, client):
+def test_get_notebook_prefixed_id_still_works(mock_repo_query, client, default_user):
     """The validation must not reject a well-formed id."""
     mock_repo_query.return_value = [
         {
@@ -100,8 +103,15 @@ def test_get_notebook_prefixed_id_still_works(mock_repo_query, client):
             "note_count": 5,
         }
     ]
+    owned = Notebook(
+        id="notebook:abc123",
+        name="Research",
+        description="",
+        owner=default_user.id,
+    )
 
-    response = client.get("/api/notebooks/notebook:abc123")
+    with patch("api.routers.notebooks.get_owned_or_404", AsyncMock(return_value=owned)):
+        response = client.get("/api/notebooks/notebook:abc123")
 
     assert response.status_code == 200
     assert response.json()["id"] == "notebook:abc123"
@@ -116,7 +126,11 @@ def test_get_notebook_prefixed_id_still_works(mock_repo_query, client):
 def test_get_notebook_missing_record_still_returns_404(mock_repo_query, client):
     mock_repo_query.return_value = []
 
-    assert client.get("/api/notebooks/notebook:gone").status_code == 404
+    with patch(
+        "api.routers.notebooks.get_owned_or_404",
+        AsyncMock(side_effect=NotFoundError("Notebook not found")),
+    ):
+        assert client.get("/api/notebooks/notebook:gone").status_code == 404
 
 
 # --- consistency with the sibling single-record endpoints ----------------------
