@@ -1,10 +1,10 @@
 """CORS helpers for the API.
 
-The default CORS policy used while no password is set admits browser origins
-on this machine plus origins on the same host the browser used to reach the
-API. That keeps the default UI working from another machine on the LAN or a
-VPS (the UI on port 8502 calls the API on port 5055 of the same host) while
-other web pages the user visits can't read an unauthenticated API's answers.
+The default CORS policy used while CORS_ORIGINS is unset admits browser
+origins on this machine plus origins on the same host the browser used to
+reach the API. That keeps the default UI working from another machine on the
+LAN or a VPS (the UI on port 8502 calls the API on port 5055 of the same
+host) while pages from other sites cannot read the API's answers.
 """
 
 import re
@@ -45,7 +45,7 @@ def origin_matches_host(origin: str | None, host: str | None) -> bool:
 
 
 def is_allowed_by_default_policy(origin: str | None, host: str | None) -> bool:
-    """The no-password default: localhost origins and same-host origins."""
+    """The unset-CORS_ORIGINS default: localhost and same-host origins."""
     if not origin:
         return False
     if re.fullmatch(LOCALHOST_ORIGIN_REGEX, origin):

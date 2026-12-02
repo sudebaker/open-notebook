@@ -1,21 +1,37 @@
-import secrets
+"""Bearer-session authentication for the API.
+
+Every data route declares :func:`get_current_user`, which resolves the live
+account behind the request's opaque session token. The database stores only
+the token's digest, so a leaked row cannot be replayed. Successful lookups are
+cached in-process for :data:`SESSION_CACHE_TTL_SECONDS` seconds; logout and
+admin revocation drop the affected entries immediately.
+"""
+
+import time
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.responses import JSONResponse, Response
-from starlette.types import ASGIApp
 
 from open_notebook.domain.user import Session, User
 from open_notebook.exceptions import NotFoundError
-from open_notebook.utils.encryption import get_secret_from_env
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 _UNAUTHORIZED_DETAIL = "Not authenticated"
 _INVALID_SESSION_DETAIL = "Invalid or expired session"
+_ADMIN_REQUIRED_DETAIL = "Admin access required"
+
+# How long a successful token lookup is trusted before the session row is read
+# again. Bounded so a session revoked outside this process (logout, admin reset)
+# cannot outlive the window; explicit invalidation closes it immediately in the
+# process that performed the action.
+SESSION_CACHE_TTL_SECONDS: int = 30
+
+# Raw token -> (owning user id, monotonic expiry). The raw token in memory is
+# the same value the client just sent, never a persisted copy.
+_session_cache: dict[str, tuple[str, float]] = {}
 
 
 def _unauthorized(detail: str = _UNAUTHORIZED_DETAIL) -> HTTPException:
@@ -27,12 +43,45 @@ def _unauthorized(detail: str = _UNAUTHORIZED_DETAIL) -> HTTPException:
     )
 
 
+def invalidate_session(token: str) -> None:
+    """Drop one token from the in-process cache (used on logout/revocation)."""
+    _session_cache.pop(token, None)
+
+
+def invalidate_user_sessions(user_id: str) -> None:
+    """Drop every cached token owned by ``user_id`` (used on account revocation)."""
+    for token in [
+        token
+        for token, (cached_user_id, _) in _session_cache.items()
+        if cached_user_id == user_id
+    ]:
+        _session_cache.pop(token, None)
+
+
+def clear_session_cache() -> None:
+    """Drop the whole cache. Tests use this to keep cases independent."""
+    _session_cache.clear()
+
+
+async def _active_user(user_id: str) -> User:
+    """Load a user and reject a missing or disabled account with the same 401."""
+    try:
+        user = await User.get(user_id)
+    except NotFoundError:
+        # The session outlived its account; treat it as an invalid session.
+        raise _unauthorized(_INVALID_SESSION_DETAIL) from None
+
+    if user.status != "active":
+        raise _unauthorized(_INVALID_SESSION_DETAIL)
+
+    return user
+
+
 async def get_current_user(request: Request) -> User:
     """Resolve the live account behind the request's Bearer token.
 
     Unknown, expired, revoked and disabled sessions all answer with the same
-    401, so callers cannot tell which condition applied. The lookup is not
-    cached here; Task 7 adds the short-lived in-process cache.
+    401, so callers cannot tell which condition applied.
 
     Args:
         request: The incoming request carrying ``Authorization: Bearer …``.
@@ -44,106 +93,40 @@ async def get_current_user(request: Request) -> User:
     if credentials is None or not credentials.credentials:
         raise _unauthorized()
 
-    session = await Session.get_by_token(credentials.credentials)
+    token = credentials.credentials
+    cached = _session_cache.get(token)
+    if cached is not None and cached[1] > time.monotonic():
+        return await _active_user(cached[0])
+
+    session = await Session.get_by_token(token)
     if session is None:
         raise _unauthorized(_INVALID_SESSION_DETAIL)
 
+    now = datetime.now(timezone.utc)
     expires_at = session.expires_at
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if expires_at <= datetime.now(timezone.utc):
+    seconds_until_expiry = (expires_at - now).total_seconds()
+    if seconds_until_expiry <= 0:
         raise _unauthorized(_INVALID_SESSION_DETAIL)
 
-    try:
-        user = await User.get(session.user)
-    except NotFoundError:
-        # The session outlived its account; treat it as an invalid session.
-        raise _unauthorized(_INVALID_SESSION_DETAIL) from None
+    user = await _active_user(session.user)
+    await session.touch()
 
-    if user.status != "active":
-        raise _unauthorized(_INVALID_SESSION_DETAIL)
+    if user.id:
+        # Never cache a token past the session's own expiry, even when that
+        # expiry falls inside the normal 30-second window.
+        cache_seconds = min(float(SESSION_CACHE_TTL_SECONDS), seconds_until_expiry)
+        _session_cache[token] = (
+            user.id,
+            time.monotonic() + cache_seconds,
+        )
 
     return user
 
 
-def invalidate_session(token: str) -> None:
-    """Drop a revoked token from any in-process session cache.
-
-    Task 6 has no cache yet, so this is intentionally a no-op placeholder;
-    Task 7 fills it in when it adds the 30-second cache. Keeping the call in
-    the logout path now means Task 7 does not have to touch the router.
-    """
-    return None
-
-
-class PasswordAuthMiddleware(BaseHTTPMiddleware):
-    """
-    Middleware to check password authentication for all API requests.
-    Auth is fully disabled (no hardcoded default password) if
-    OPEN_NOTEBOOK_PASSWORD is not set.
-    Supports Docker secrets via OPEN_NOTEBOOK_PASSWORD_FILE.
-    """
-
-    def __init__(
-        self, app: ASGIApp, excluded_paths: Optional[list[str]] = None
-    ) -> None:
-        super().__init__(app)
-        self.password = get_secret_from_env("OPEN_NOTEBOOK_PASSWORD")
-        self.excluded_paths: list[str] = excluded_paths or [
-            "/",
-            "/health",
-            "/docs",
-            "/openapi.json",
-            "/redoc",
-        ]
-
-    async def dispatch(
-        self, request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
-        # Skip authentication if no password is set
-        if not self.password:
-            return await call_next(request)
-
-        # Skip authentication for excluded paths
-        if request.url.path in self.excluded_paths:
-            return await call_next(request)
-
-        # Skip authentication for CORS preflight requests (OPTIONS)
-        if request.method == "OPTIONS":
-            return await call_next(request)
-
-        # Check authorization header
-        auth_header = request.headers.get("Authorization")
-
-        if not auth_header:
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Missing authorization header"},
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-
-        # Expected format: "Bearer {password}"
-        try:
-            scheme, credentials = auth_header.split(" ", 1)
-            if scheme.lower() != "bearer":
-                raise ValueError("Invalid authentication scheme")
-        except ValueError:
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Invalid authorization header format"},
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-
-        # Check password (constant-time to avoid a timing side-channel)
-        if not secrets.compare_digest(
-            credentials.encode("latin-1"), self.password.encode("utf-8")
-        ):
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Invalid password"},
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-
-        # Password is correct, proceed with the request
-        response = await call_next(request)
-        return response
+async def require_admin(user: User = Depends(get_current_user)) -> User:
+    """Require an authenticated admin, answering 403 for a valid member."""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail=_ADMIN_REQUIRED_DETAIL)
+    return user

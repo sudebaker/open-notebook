@@ -507,11 +507,8 @@ async def migrate_from_provider_config():
 async def migrate_encryption():
     """Re-encrypt stored API keys into the versioned PBKDF2 format.
 
-    Inherits the global password auth with no exemption: when
-    OPEN_NOTEBOOK_PASSWORD is unset, auth is disabled instance-wide and
-    this endpoint is reachable by anyone with network access, exactly like
-    the other migration endpoints. Set a password before running the pass
-    on a shared network.
+    Inherits the router-level session requirement with no exemption, like
+    the other migration endpoints: only an authenticated account can run it.
     """
     try:
         return await svc_migrate_encryption_scheme()
