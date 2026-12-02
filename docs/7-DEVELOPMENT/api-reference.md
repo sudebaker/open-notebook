@@ -41,8 +41,9 @@ curl http://localhost:5055/api/notebooks -H "Authorization: Bearer $TOKEN"
 - `POST /api/auth/logout` revokes the presented session; `GET /api/auth/me` returns the account behind it. Sessions expire after 30 days of inactivity.
 - These paths never need auth: `/health`, `/docs`, `/redoc`, `/openapi.json`, `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/config`. `OPTIONS` (CORS preflight) requests also pass. The API banner at `/` does require a session.
 - A missing, malformed, expired or revoked token returns `401`. A disabled account returns the same `401`. A member calling an admin-only route returns `403`.
-- Repeated failed logins for the same username and client address return `429` with `Retry-After`.
+- Repeated failed logins return `429` with `Retry-After`: five attempts per username and client address, and twenty per client address (so rotating usernames cannot bypass the limit).
 - Usernames are case-insensitive and stored lowercased; passwords are UTF-8.
+- Administrator user routes live under `/api/users`. `POST /api/users/{user_id}/revoke-sessions` answers `404` with `{"detail": "User not found"}` for an unknown account and for any id that names another table, so the id cannot be used to probe for rows.
 
 The caller sees only their own content, and a record they cannot see answers `404`, not `403`. Admins manage users and infrastructure but have no access to private content. See [ADR-015](decisions/ADR-015-multi-user-session-auth.md) and [security.md](security.md).
 

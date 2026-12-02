@@ -120,7 +120,10 @@ class NotebookScopeMixin(BaseModel):
     notebook_ids: Optional[List[str]] = Field(
         None,
         max_length=50,
-        description="Restrict results to these notebooks (omit or empty for all)",
+        description=(
+            "Restrict results to these notebooks (empty or omitted means the "
+            "caller's notebooks)"
+        ),
     )
 
     @property
