@@ -54,7 +54,7 @@ Chosen isolation mechanism: an `owner` field on user content plus scoping in the
 
 - **`user`**: `username` (unique, case-insensitive), `password_hash` (`pbkdf2v1$<iterations>$<salt>$<hex>`), `role` (`admin` | `member`), `status` (`active` | `disabled`), `created`, `updated`, `group` (added in Phase 2).
 - **`session`**: the token is stored **hashed**; row keeps `user`, `created`, `expires_at`, `last_seen_at`, `user_agent`.
-- **`owner`** (`option<record<user>>`) on `notebook`, `source`, `note`, `source_insight`, `chat_session` and `research_candidate`. Every domain model adds it to `nullable_fields`.
+- **`owner`** (`option<record<user>>`) on `notebook`, `source`, `note`, `source_insight`, `chat_session`, `research_candidate` and podcast `episode`. Every domain model adds it to `nullable_fields`.
 - Global, admin-managed records stay ownerless: models, provider credentials, transformations, episode/speaker profiles, app settings.
 - Ownership of pre-existing rows is set by the app during first-run setup (see 7.2), not by the SQL migration — migrations run at API startup, before any user exists.
 
