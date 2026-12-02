@@ -13,7 +13,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from open_notebook.ai.models import Model
+from open_notebook.domain.content_settings import ContentSettings
 from open_notebook.domain.transformation import Transformation
+from open_notebook.podcasts.models import EpisodeProfile, SpeakerProfile
 
 
 @pytest.fixture
@@ -69,6 +71,41 @@ def test_member_can_read_models_and_transformations(client, auth_as, member_user
         assert client.get("/api/transformations").status_code == 200
     assert client.get("/api/capabilities").status_code == 200
     assert client.get("/api/languages").status_code == 200
+
+
+def test_member_can_read_settings_and_podcast_profiles(client, auth_as, member_user):
+    """The source dialog reads settings and the podcast dialog reads profiles."""
+    auth_as(member_user)
+    with (
+        patch.object(
+            ContentSettings,
+            "get_instance",
+            AsyncMock(return_value=ContentSettings()),
+        ),
+        patch.object(EpisodeProfile, "get_all", AsyncMock(return_value=[])),
+        patch.object(SpeakerProfile, "get_all", AsyncMock(return_value=[])),
+    ):
+        assert client.get("/api/settings").status_code == 200
+        assert client.get("/api/episode-profiles").status_code == 200
+        assert client.get("/api/speaker-profiles").status_code == 200
+
+
+def test_member_can_read_credential_status_for_the_setup_banner(
+    client, auth_as, member_user
+):
+    auth_as(member_user)
+    with (
+        patch(
+            "api.routers.credentials.get_provider_status",
+            AsyncMock(return_value={"encryption_configured": True, "source": {}}),
+        ),
+        patch(
+            "api.routers.credentials.svc_get_env_status",
+            AsyncMock(return_value={}),
+        ),
+    ):
+        assert client.get("/api/credentials/status").status_code == 200
+        assert client.get("/api/credentials/env-status").status_code == 200
 
 
 @pytest.mark.parametrize(

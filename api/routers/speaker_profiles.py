@@ -1,11 +1,13 @@
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 from pydantic import BaseModel, Field
 
+from api.auth import require_admin
 from open_notebook.ai.models import Model
 from open_notebook.database.repository import ensure_record_id, repo_query
+from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     ConfigurationError,
     InvalidInputError,
@@ -121,7 +123,9 @@ async def _validate_voice_models(
 
 
 @router.post("/speaker-profiles", response_model=SpeakerProfileResponse)
-async def create_speaker_profile(profile_data: SpeakerProfileCreate):
+async def create_speaker_profile(
+    profile_data: SpeakerProfileCreate, user: User = Depends(require_admin)
+):
     """Create a new speaker profile"""
     try:
         await _validate_voice_models(profile_data.voice_model, profile_data.speakers)
@@ -150,7 +154,11 @@ async def create_speaker_profile(profile_data: SpeakerProfileCreate):
 
 
 @router.put("/speaker-profiles/{profile_id}", response_model=SpeakerProfileResponse)
-async def update_speaker_profile(profile_id: str, profile_data: SpeakerProfileCreate):
+async def update_speaker_profile(
+    profile_id: str,
+    profile_data: SpeakerProfileCreate,
+    user: User = Depends(require_admin),
+):
     """Update an existing speaker profile"""
     try:
         profile = await SpeakerProfile.get(profile_id)
@@ -185,7 +193,7 @@ async def update_speaker_profile(profile_id: str, profile_data: SpeakerProfileCr
 
 
 @router.delete("/speaker-profiles/{profile_id}")
-async def delete_speaker_profile(profile_id: str):
+async def delete_speaker_profile(profile_id: str, user: User = Depends(require_admin)):
     """Delete a speaker profile"""
     try:
         profile = await SpeakerProfile.get(profile_id)
@@ -211,7 +219,9 @@ async def delete_speaker_profile(profile_id: str):
 @router.post(
     "/speaker-profiles/{profile_id}/duplicate", response_model=SpeakerProfileResponse
 )
-async def duplicate_speaker_profile(profile_id: str):
+async def duplicate_speaker_profile(
+    profile_id: str, user: User = Depends(require_admin)
+):
     """Duplicate a speaker profile"""
     try:
         original = await SpeakerProfile.get(profile_id)

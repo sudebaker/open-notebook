@@ -22,7 +22,7 @@ def _blank_to_none(value: str) -> Optional[str]:
 
 
 @router.get("/settings", response_model=SettingsResponse)
-async def get_settings(user: User = Depends(require_admin)):
+async def get_settings():
     """Get all application settings."""
     try:
         settings: ContentSettings = await ContentSettings.get_instance()  # type: ignore[assignment]

@@ -448,8 +448,12 @@ async def open_notebook_error_handler(request: Request, exc: OpenNotebookError):
 # config router stays public so the frontend can locate the API and read the
 # installation status before signing in. Every other router requires a session.
 # Installation-wide infrastructure (provider credentials, episode/speaker
-# profiles and embedding rebuilds) additionally requires an administrator: a
-# member may read the content it can see, but not reconfigure the deployment.
+# profile writes and embedding rebuilds) additionally requires an
+# administrator: a member may read the configuration the UI shows, but not
+# alter the deployment. The embedding rebuild router is global (it re-embeds
+# everyone's content), so it is guarded as a whole; the other routers guard
+# the routes that configure or mutate infrastructure and leave member-facing
+# reads open.
 app.include_router(auth.router, prefix="/api", tags=["auth"])
 app.include_router(config.router, prefix="/api", tags=["config"])
 _auth_required = [Depends(get_current_user)]
@@ -509,13 +513,13 @@ app.include_router(
     episode_profiles.router,
     prefix="/api",
     tags=["episode-profiles"],
-    dependencies=_admin_required,
+    dependencies=_auth_required,
 )
 app.include_router(
     speaker_profiles.router,
     prefix="/api",
     tags=["speaker-profiles"],
-    dependencies=_admin_required,
+    dependencies=_auth_required,
 )
 app.include_router(
     chat.router, prefix="/api", tags=["chat"], dependencies=_auth_required
@@ -530,7 +534,7 @@ app.include_router(
     credentials.router,
     prefix="/api",
     tags=["credentials"],
-    dependencies=_admin_required,
+    dependencies=_auth_required,
 )
 app.include_router(
     providers.router, prefix="/api", tags=["providers"], dependencies=_auth_required

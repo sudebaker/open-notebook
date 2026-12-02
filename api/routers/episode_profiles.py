@@ -1,10 +1,12 @@
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 from pydantic import BaseModel, Field
 
+from api.auth import require_admin
 from open_notebook.database.repository import repo_query
+from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     InvalidInputError,
     OpenNotebookError,
@@ -164,7 +166,9 @@ class EpisodeProfileCreate(BaseModel):
 
 
 @router.post("/episode-profiles", response_model=EpisodeProfileResponse)
-async def create_episode_profile(profile_data: EpisodeProfileCreate):
+async def create_episode_profile(
+    profile_data: EpisodeProfileCreate, user: User = Depends(require_admin)
+):
     """Create a new episode profile"""
     try:
         if await _episode_profile_named(profile_data.name):
@@ -198,7 +202,11 @@ async def create_episode_profile(profile_data: EpisodeProfileCreate):
 
 
 @router.put("/episode-profiles/{profile_id}", response_model=EpisodeProfileResponse)
-async def update_episode_profile(profile_id: str, profile_data: EpisodeProfileCreate):
+async def update_episode_profile(
+    profile_id: str,
+    profile_data: EpisodeProfileCreate,
+    user: User = Depends(require_admin),
+):
     """Update an existing episode profile"""
     try:
         profile = await EpisodeProfile.get(profile_id)
@@ -239,7 +247,7 @@ async def update_episode_profile(profile_id: str, profile_data: EpisodeProfileCr
 
 
 @router.delete("/episode-profiles/{profile_id}")
-async def delete_episode_profile(profile_id: str):
+async def delete_episode_profile(profile_id: str, user: User = Depends(require_admin)):
     """Delete an episode profile"""
     try:
         profile = await EpisodeProfile.get(profile_id)
@@ -265,7 +273,9 @@ async def delete_episode_profile(profile_id: str):
 @router.post(
     "/episode-profiles/{profile_id}/duplicate", response_model=EpisodeProfileResponse
 )
-async def duplicate_episode_profile(profile_id: str):
+async def duplicate_episode_profile(
+    profile_id: str, user: User = Depends(require_admin)
+):
     """Duplicate an episode profile"""
     try:
         original = await EpisodeProfile.get(profile_id)
