@@ -19,7 +19,8 @@ from fastapi.testclient import TestClient
 from surrealdb import RecordID
 
 from api.ownership import assert_owner, get_owned_or_404
-from open_notebook.domain.notebook import Notebook
+from open_notebook.database.repository import ensure_record_id
+from open_notebook.domain.notebook import Notebook, Source
 from open_notebook.exceptions import NotFoundError
 
 
@@ -81,8 +82,12 @@ async def test_get_owned_or_404_is_indistinguishable_from_missing(default_user):
 
 def test_assert_owner_rejects_a_foreign_record(default_user):
     assert_owner(_owned_notebook(default_user.id), default_user)
-    with pytest.raises(NotFoundError):
-        assert_owner(_owned_notebook("user:other"), default_user)
+    foreign = _owned_notebook("user:other")
+    with pytest.raises(NotFoundError) as rejected:
+        assert_owner(foreign, default_user)
+    # The foreign message matches the canonical missing-row message, so the
+    # two cases stay indistinguishable when paired with get_or_404.
+    assert str(rejected.value) == "Notebook not found"
     with pytest.raises(NotFoundError):
         assert_owner(_owned_notebook(owner=None), default_user)
 
@@ -143,9 +148,10 @@ def test_create_notebook_sets_owner(client, default_user):
     ],
 )
 def test_foreign_or_missing_notebook_is_404(client, method, path, kwargs):
-    with patch(
-        "api.routers.notebooks.get_owned_or_404",
-        AsyncMock(side_effect=NotFoundError("Notebook not found")),
+    not_found = AsyncMock(side_effect=NotFoundError("Notebook not found"))
+    with (
+        patch("api.routers.notebooks.get_owned_or_404", not_found),
+        patch("api.routers.notebooks.get_or_404", not_found),
     ):
         response = getattr(client, method)(path, **kwargs)
     assert response.status_code == 404
@@ -154,12 +160,43 @@ def test_foreign_or_missing_notebook_is_404(client, method, path, kwargs):
 
 
 def test_get_foreign_notebook_returns_404(client):
-    with patch(
-        "api.routers.notebooks.get_owned_or_404",
-        AsyncMock(side_effect=NotFoundError("Notebook not found")),
-    ):
-        response = client.get("/api/notebooks/notebook:other")
+    foreign = _owned_notebook("user:other")
+    with patch.object(Notebook, "get", AsyncMock(return_value=foreign)):
+        response = client.get("/api/notebooks/notebook:1")
     assert response.status_code == 404
+
+
+def test_get_missing_and_foreign_notebook_share_the_404_detail(client):
+    """The route uses get_or_404 + assert_owner; a missing row and a foreign
+    row must not be distinguishable through the response detail."""
+    foreign = _owned_notebook("user:other")
+    with patch.object(Notebook, "get", AsyncMock(return_value=foreign)):
+        foreign_response = client.get("/api/notebooks/notebook:1")
+
+    missing_error = NotFoundError("notebook with id notebook:1 not found")
+    with patch.object(Notebook, "get", AsyncMock(side_effect=missing_error)):
+        missing_response = client.get("/api/notebooks/notebook:1")
+
+    assert foreign_response.status_code == missing_response.status_code == 404
+    assert foreign_response.json()["detail"] == missing_response.json()["detail"]
+
+
+def test_get_notebook_aggregate_binds_owner(client, default_user):
+    notebook = _owned_notebook(default_user.id)
+    counts = AsyncMock(return_value=[{"source_count": 3, "note_count": 4}])
+    with (
+        patch("api.routers.notebooks.get_or_404", AsyncMock(return_value=notebook)),
+        patch("api.routers.notebooks.repo_query", counts),
+    ):
+        response = client.get("/api/notebooks/notebook:1")
+
+    assert response.status_code == 200
+    assert response.json()["source_count"] == 3
+    assert response.json()["note_count"] == 4
+    aggregate_sql, aggregate_params = counts.await_args_list[0].args
+    assert "count(<-reference.in)" in aggregate_sql
+    assert "owner = $owner_id" in aggregate_sql
+    assert str(aggregate_params["owner_id"]) == default_user.id
 
 
 # --- linking sources checks both ends ------------------------------------------
@@ -194,6 +231,32 @@ def test_remove_source_from_notebook_checks_both_owners(client, default_user):
     with patch("api.routers.notebooks.get_owned_or_404", side_effect=owned):
         response = client.delete("/api/notebooks/notebook:1/sources/source:2")
     assert response.status_code == 404
+
+
+def test_remove_source_from_owned_notebook_succeeds(client, default_user):
+    async def owned(model_cls, record_id, user):
+        if model_cls is Notebook:
+            return _owned_notebook(default_user.id)
+        return Source(
+            id=record_id,
+            title="Source",
+            topics=[],
+            full_text="",
+            owner=user.id,
+        )
+
+    delete_query = AsyncMock(return_value=[])
+    with (
+        patch("api.routers.notebooks.get_owned_or_404", side_effect=owned),
+        patch("api.routers.notebooks.repo_query", delete_query),
+    ):
+        response = client.delete("/api/notebooks/notebook:1/sources/source:2")
+
+    assert response.status_code == 200
+    sql, params = delete_query.await_args.args
+    assert sql.startswith("DELETE FROM reference")
+    assert params["notebook_id"] == ensure_record_id("notebook:1")
+    assert params["source_id"] == ensure_record_id("source:2")
 
 
 # --- saving a loaded notebook keeps its owner ----------------------------------

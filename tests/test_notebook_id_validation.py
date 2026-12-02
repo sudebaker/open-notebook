@@ -110,7 +110,7 @@ def test_get_notebook_prefixed_id_still_works(mock_repo_query, client, default_u
         owner=default_user.id,
     )
 
-    with patch("api.routers.notebooks.get_owned_or_404", AsyncMock(return_value=owned)):
+    with patch("api.routers.notebooks.get_or_404", AsyncMock(return_value=owned)):
         response = client.get("/api/notebooks/notebook:abc123")
 
     assert response.status_code == 200
@@ -127,7 +127,7 @@ def test_get_notebook_missing_record_still_returns_404(mock_repo_query, client):
     mock_repo_query.return_value = []
 
     with patch(
-        "api.routers.notebooks.get_owned_or_404",
+        "api.routers.notebooks.get_or_404",
         AsyncMock(side_effect=NotFoundError("Notebook not found")),
     ):
         assert client.get("/api/notebooks/notebook:gone").status_code == 404

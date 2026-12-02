@@ -5,9 +5,10 @@ somebody else is reported exactly like a row that does not exist: the caller
 gets a 404, never a 403. Keeping the two cases indistinguishable stops a
 client from probing for record ids it is not allowed to see.
 
-The visibility helpers raise :class:`NotFoundError`, which the global handler in
-``api/main.py`` maps to HTTP 404. Routers should let it propagate (or keep
-their existing ``except NotFoundError`` arm) instead of translating it.
+The helpers raise :class:`NotFoundError` with a canonical ``"<Table> not
+found"`` message, which the global handler in ``api/main.py`` maps to HTTP 404.
+Routers should let it propagate (or keep their existing ``except
+NotFoundError`` arm) instead of translating it.
 """
 
 from typing import Type, TypeVar
@@ -15,11 +16,17 @@ from typing import Type, TypeVar
 from surrealdb import RecordID
 
 from open_notebook.database.repository import ensure_record_id
-from open_notebook.domain.base import OwnedObjectModel
+from open_notebook.domain.base import ObjectModel, OwnedObjectModel
 from open_notebook.domain.user import User
 from open_notebook.exceptions import NotFoundError
 
+ObjectT = TypeVar("ObjectT", bound=ObjectModel)
 OwnedT = TypeVar("OwnedT", bound=OwnedObjectModel)
+
+
+def _not_found(table_name: str) -> NotFoundError:
+    """Build the canonical missing/foreign error for a table."""
+    return NotFoundError(f"{table_name.capitalize()} not found")
 
 
 def owner_filter_id(user: User) -> RecordID:
@@ -35,13 +42,42 @@ def owner_filter_id(user: User) -> RecordID:
     letting a malformed RecordID escape as a 500.
     """
     if not user.id:
-        raise NotFoundError("User not found")
+        raise _not_found("user")
     return ensure_record_id(user.id)
 
 
 def _is_owned_by(record, user: User) -> bool:
     """True when ``record`` carries ``user`` as its owner."""
     return str(getattr(record, "owner", "") or "") == str(user.id)
+
+
+async def get_or_404(model_cls: Type[ObjectT], record_id: str) -> ObjectT:
+    """Load ``record_id``, normalising a missing row to the canonical 404.
+
+    Use this (never a bare ``model_cls.get``) when a handler fetches a row and
+    then applies its own visibility check via :func:`assert_owner`: the domain
+    layer's missing-row message is replaced here with the same ``"<Table> not
+    found"`` text a foreign row produces, so the caller cannot tell the two
+    apart.
+
+    Args:
+        model_cls: Any :class:`ObjectModel` subclass.
+        record_id: The full record id, e.g. ``"notebook:abc"``.
+
+    Returns:
+        The loaded record (ownership is not checked here).
+
+    Raises:
+        NotFoundError: The record does not exist.
+    """
+    not_found = _not_found(model_cls.table_name)
+    try:
+        record = await model_cls.get(record_id)
+    except NotFoundError:
+        raise not_found from None
+    if record is None:
+        raise not_found
+    return record
 
 
 async def get_owned_or_404(
@@ -65,25 +101,21 @@ async def get_owned_or_404(
     Raises:
         NotFoundError: The record does not exist or belongs to someone else.
     """
-    not_found = NotFoundError(f"{model_cls.table_name.capitalize()} not found")
-    try:
-        record = await model_cls.get(record_id)
-    except NotFoundError:
-        # Normalise the domain layer's "no such row" message to the same one a
-        # foreign row produces, so the two cases are byte-for-byte identical.
-        raise not_found from None
-    if record is None or not _is_owned_by(record, user):
-        raise not_found
+    record = await get_or_404(model_cls, record_id)
+    assert_owner(record, user)
     return record
 
 
 def assert_owner(record, user: User) -> None:
     """Require an already-loaded record to be owned by ``user``.
 
-    Use this when the caller already fetched the row (so a second lookup would
-    be wasted) but still has to enforce visibility. Same contract as
-    :func:`get_owned_or_404`: a foreign or ownerless row raises
-    :class:`NotFoundError` (404), never a 403.
+    This covers **only** the foreign case: a record owned by another account or
+    with no owner raises the canonical ``"<Table> not found"`` (404), never a
+    403. It cannot normalise a *missing* row, because it never sees one -- so
+    load the row through :func:`get_or_404` (or :func:`get_owned_or_404`)
+    before calling this. Do not pair a bare ``model_cls.get`` with this helper:
+    its un-normalised missing-row message would make "missing" distinguishable
+    from "not yours" again.
 
     Args:
         record: Any model instance that may expose an ``owner`` field.
@@ -93,4 +125,5 @@ def assert_owner(record, user: User) -> None:
         NotFoundError: The record is not owned by ``user``.
     """
     if not _is_owned_by(record, user):
-        raise NotFoundError("Record not found")
+        table_name = getattr(type(record), "table_name", "") or "record"
+        raise _not_found(table_name)

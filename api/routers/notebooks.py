@@ -13,7 +13,7 @@ from api.models import (
     NotebookUpdate,
     RecentlyViewedResponse,
 )
-from api.ownership import get_owned_or_404, owner_filter_id
+from api.ownership import assert_owner, get_or_404, get_owned_or_404, owner_filter_id
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.notebook import Notebook, Source
 from open_notebook.domain.user import User
@@ -285,42 +285,41 @@ async def get_notebook(
 ):
     """Get a specific notebook by ID."""
     try:
-        # Validate the id before any query (malformed ids are a 400) and check
-        # ownership before returning anything (a foreign notebook is a 404).
+        # Validate the id before any query (malformed ids are a 400), load the
+        # row once, then apply the ownership check. `get_or_404` normalises the
+        # missing-row message so "missing" and "not yours" answer identically.
         record_id = _notebook_record_id(notebook_id)
-        await get_owned_or_404(Notebook, notebook_id, current_user)
+        notebook = await get_or_404(Notebook, notebook_id)
+        assert_owner(notebook, current_user)
 
-        # Query with counts for single notebook
-        query = """
-            SELECT *,
+        # The aggregate only computes counts; the row itself comes from the
+        # single fetch above, so the notebook is not read twice.
+        counts = await repo_query(
+            """
+            SELECT
             count(<-reference.in) as source_count,
             count(<-artifact.in) as note_count
             FROM $notebook_id
             WHERE owner = $owner_id
-        """
-        result = await repo_query(
-            query,
+            """,
             {
                 "notebook_id": record_id,
                 "owner_id": owner_filter_id(current_user),
             },
         )
 
-        if not result:
-            raise HTTPException(status_code=404, detail="Notebook not found")
-
         await _stamp_notebook_view(notebook_id)
 
-        nb = result[0]
+        count_row = counts[0] if counts else {}
         return NotebookResponse(
-            id=str(nb.get("id", "")),
-            name=nb.get("name", ""),
-            description=nb.get("description", ""),
-            archived=nb.get("archived", False),
-            created=str(nb.get("created", "")),
-            updated=str(nb.get("updated", "")),
-            source_count=nb.get("source_count", 0),
-            note_count=nb.get("note_count", 0),
+            id=str(notebook.id or ""),
+            name=notebook.name,
+            description=notebook.description,
+            archived=notebook.archived or False,
+            created=str(notebook.created),
+            updated=str(notebook.updated),
+            source_count=count_row.get("source_count", 0),
+            note_count=count_row.get("note_count", 0),
         )
     except HTTPException:
         raise
@@ -484,7 +483,7 @@ async def remove_source_from_notebook(
     except HTTPException:
         raise
     except NotFoundError:
-        raise HTTPException(status_code=404, detail="Notebook not found")
+        raise HTTPException(status_code=404, detail="Notebook or source not found")
     except OpenNotebookError:
         raise
     except Exception as e:

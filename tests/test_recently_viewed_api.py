@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from open_notebook.database.repository import ensure_record_id
 from open_notebook.domain.notebook import Notebook, Source
 
 
@@ -91,12 +92,14 @@ class TestRecentlyViewedApi:
         data = response.json()
         assert [item["id"] for item in data] == ["source:1", "notebook:1"]
         assert len(data) == 2
-        assert mock_repo_query.await_args_list[0].args[1]["limit"] == 2
-        assert mock_repo_query.await_args_list[1].args[1]["limit"] == 2
-        # The owner filter must be present on both queries.
-        for call in mock_repo_query.await_args_list:
-            assert "owner = $owner_id" in call.args[0]
-            assert str(call.args[1]["owner_id"]) == default_user.id
+        assert mock_repo_query.await_args_list[0].args[1] == {
+            "limit": 2,
+            "owner_id": ensure_record_id(default_user.id),
+        }
+        assert mock_repo_query.await_args_list[1].args[1] == {
+            "limit": 2,
+            "owner_id": ensure_record_id(default_user.id),
+        }
 
     @patch("api.routers.notebooks.repo_query", new_callable=AsyncMock)
     def test_recently_viewed_empty_when_no_view_history(self, mock_repo_query, client):
@@ -134,7 +137,7 @@ class TestRecentlyViewedApi:
         )
 
         with patch(
-            "api.routers.notebooks.get_owned_or_404",
+            "api.routers.notebooks.get_or_404",
             AsyncMock(return_value=owned),
         ):
             response = client.get("/api/notebooks/notebook:1")
