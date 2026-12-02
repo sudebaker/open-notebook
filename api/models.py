@@ -41,6 +41,16 @@ class AuthResponse(BaseModel):
     user: UserResponse
 
 
+class LoginRequest(BaseModel):
+    username: str = Field(..., description="Account username")
+    password: str = Field(..., description="Account password")
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(..., description="Current account password")
+    new_password: str = Field(..., description="Replacement password")
+
+
 # Notebook models
 class NotebookCreate(BaseModel):
     name: str = Field(..., description="Name of the notebook")
