@@ -1,0 +1,7 @@
+-- Migration 31 rollback: drop the session and user tables.
+-- Both tables belong to the multi-user feature and hold no user-authored
+-- content besides account credentials; removing them returns the database to
+-- the single-user schema of migration 30.
+
+REMOVE TABLE IF EXISTS session;
+REMOVE TABLE IF EXISTS user;

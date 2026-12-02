@@ -15,10 +15,17 @@ from open_notebook.database.async_migrate import AsyncMigrationManager
 
 def migration_29() -> tuple[Any, Any]:
     manager = AsyncMigrationManager()
-    # Migration 29 is index 28: the lists must stay aligned with the files.
-    assert len(manager.up_migrations) == len(manager.down_migrations) == 29
-    up, down = manager.up_migrations[28], manager.down_migrations[28]
-    assert "research_candidate" in up.sql
+    # Locate migration 29 by content, not by absolute list position: later
+    # migrations keep appending to the same lists.
+    indexes = [
+        index
+        for index, migration in enumerate(manager.up_migrations)
+        if "DEFINE TABLE IF NOT EXISTS research_candidate SCHEMAFULL;" in migration.sql
+    ]
+    assert len(indexes) == 1
+    assert len(manager.up_migrations) == len(manager.down_migrations)
+    index = indexes[0]
+    up, down = manager.up_migrations[index], manager.down_migrations[index]
     assert "REMOVE TABLE" in down.sql
     return up, down
 

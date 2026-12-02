@@ -1,0 +1,29 @@
+-- Migration 31: local accounts and server-side sessions (multi-user, phase 1)
+-- Phase 1 introduces local accounts with server-side sessions. This migration
+-- only adds the schema; nothing consumes the tables yet.
+--
+-- `user` holds one local account per row. Password hashes only ever store a
+-- slow digest (written by the auth layer), never a plaintext password.
+-- `session` holds one server-side session per row, keyed by a hash of the
+-- bearer token so a leaked database row cannot be replayed as a live token.
+
+DEFINE TABLE IF NOT EXISTS user SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS username ON TABLE user TYPE string;
+DEFINE FIELD IF NOT EXISTS password_hash ON TABLE user TYPE string;
+DEFINE FIELD IF NOT EXISTS role ON TABLE user TYPE string DEFAULT "member" ASSERT $value IN ["admin", "member"];
+DEFINE FIELD IF NOT EXISTS status ON TABLE user TYPE string DEFAULT "active" ASSERT $value IN ["active", "disabled"];
+DEFINE FIELD IF NOT EXISTS created ON user DEFAULT time::now() VALUE $before OR time::now();
+DEFINE FIELD IF NOT EXISTS updated ON user DEFAULT time::now() VALUE time::now();
+DEFINE INDEX IF NOT EXISTS idx_user_username ON TABLE user COLUMNS username UNIQUE CONCURRENTLY;
+
+DEFINE TABLE IF NOT EXISTS session SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS token_hash ON TABLE session TYPE string;
+DEFINE FIELD IF NOT EXISTS user ON TABLE session TYPE record<user>;
+DEFINE FIELD IF NOT EXISTS created ON session DEFAULT time::now() VALUE $before OR time::now();
+DEFINE FIELD IF NOT EXISTS updated ON session DEFAULT time::now() VALUE time::now();
+DEFINE FIELD IF NOT EXISTS expires_at ON TABLE session TYPE datetime;
+DEFINE FIELD IF NOT EXISTS last_seen_at ON TABLE session TYPE datetime;
+DEFINE FIELD IF NOT EXISTS user_agent ON TABLE session TYPE option<string>;
+DEFINE INDEX IF NOT EXISTS idx_session_token_hash ON TABLE session COLUMNS token_hash UNIQUE CONCURRENTLY;
+DEFINE INDEX IF NOT EXISTS idx_session_user ON TABLE session COLUMNS user CONCURRENTLY;
+DEFINE INDEX IF NOT EXISTS idx_session_expires ON TABLE session COLUMNS expires_at CONCURRENTLY;
