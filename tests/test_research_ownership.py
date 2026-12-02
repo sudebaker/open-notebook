@@ -7,6 +7,7 @@ poll endpoint passes the authenticated account to ``get_by_ids`` and gates the
 job first; ownerless legacy candidates stay invisible.
 """
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -19,6 +20,7 @@ from commands.research_commands import (
     research_import_command,
     research_search_command,
 )
+from open_notebook.domain.notebook import Notebook
 from open_notebook.domain.research import ResearchCandidate
 from open_notebook.exceptions import NotFoundError
 from open_notebook.mcp_client import CandidateDraft, FetchedText
@@ -47,7 +49,7 @@ class FakeMcpClient:
 class FakeNotebook:
     @staticmethod
     async def get(notebook_id):
-        return object()
+        return SimpleNamespace(id=notebook_id, owner=USER_ID)
 
 
 class RecordingCandidate:
@@ -84,13 +86,14 @@ class RecordingSource:
         self.owner = owner
         self.id = None
         self.vectorized_as = None
+        self.related_notebook = None
 
     async def save(self):
         self.id = f"source:{len(self.created) + 1}"
         self.created.append(self)
 
     async def add_to_notebook(self, notebook_id):
-        pass
+        self.related_notebook = notebook_id
 
     async def vectorize(self, user_id=None):
         self.vectorized_as = user_id
@@ -247,10 +250,15 @@ def test_candidates_endpoint_passes_the_caller_as_owner(client, default_user):
 
 
 def test_search_route_passes_the_session_user(client, default_user):
-    with patch(
-        "api.command_service.CommandService.submit_command_job",
-        AsyncMock(return_value="command:1"),
-    ) as submit:
+    with (
+        patch(
+            "api.routers.research.get_owned_or_404", AsyncMock(return_value=object())
+        ),
+        patch(
+            "api.command_service.CommandService.submit_command_job",
+            AsyncMock(return_value="command:1"),
+        ) as submit,
+    ):
         response = client.post(
             "/api/research/search",
             json={"query": "rag", "notebook_id": "notebook:1"},
@@ -280,3 +288,155 @@ def test_import_route_rejects_a_foreign_notebook(client):
 
     assert response.status_code == 404
     submit.assert_not_awaited()
+
+
+class _ForeignNotebook:
+    @staticmethod
+    async def get(notebook_id):
+        return SimpleNamespace(id=notebook_id, owner="user:other")
+
+
+def _notebook(notebook_id, owner):
+    return Notebook(id=notebook_id, name="Notebook", description="", owner=owner)
+
+
+def test_search_rejects_a_foreign_notebook_exactly_like_a_missing_one(
+    client, default_user
+):
+    with (
+        patch.object(
+            Notebook,
+            "get",
+            AsyncMock(return_value=_notebook("notebook:a", "user:other")),
+        ),
+        patch(
+            "api.command_service.CommandService.submit_command_job", AsyncMock()
+        ) as foreign_submit,
+    ):
+        foreign = client.post(
+            "/api/research/search",
+            json={"query": "rag", "notebook_id": "notebook:a"},
+        )
+
+    with (
+        patch.object(
+            Notebook,
+            "get",
+            AsyncMock(side_effect=NotFoundError("notebook with id x not found")),
+        ),
+        patch(
+            "api.command_service.CommandService.submit_command_job", AsyncMock()
+        ) as missing_submit,
+    ):
+        missing = client.post(
+            "/api/research/search",
+            json={"query": "rag", "notebook_id": "notebook:missing"},
+        )
+
+    assert foreign.status_code == 404
+    assert missing.status_code == 404
+    assert foreign.json()["detail"] == missing.json()["detail"] == "Notebook not found"
+    foreign_submit.assert_not_awaited()
+    missing_submit.assert_not_awaited()
+
+
+def test_import_rejects_a_foreign_notebook_exactly_like_a_missing_one(
+    client, default_user
+):
+    body = {
+        "notebook_id": "notebook:a",
+        "candidate_ids": ["research_candidate:1"],
+    }
+    with (
+        patch.object(
+            Notebook,
+            "get",
+            AsyncMock(return_value=_notebook("notebook:a", "user:other")),
+        ),
+        patch(
+            "api.command_service.CommandService.submit_command_job", AsyncMock()
+        ) as foreign_submit,
+    ):
+        foreign = client.post("/api/research/import", json=body)
+
+    body["notebook_id"] = "notebook:missing"
+    with (
+        patch.object(
+            Notebook,
+            "get",
+            AsyncMock(side_effect=NotFoundError("notebook with id x not found")),
+        ),
+        patch(
+            "api.command_service.CommandService.submit_command_job", AsyncMock()
+        ) as missing_submit,
+    ):
+        missing = client.post("/api/research/import", json=body)
+
+    assert foreign.status_code == 404
+    assert missing.status_code == 404
+    assert foreign.json()["detail"] == missing.json()["detail"] == "Notebook not found"
+    foreign_submit.assert_not_awaited()
+    missing_submit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_search_worker_refuses_a_foreign_notebook(backend, monkeypatch):
+    monkeypatch.setattr(research_commands, "Notebook", _ForeignNotebook)
+
+    with pytest.raises(NotFoundError):
+        await research_search_command(
+            ResearchSearchInput(
+                query="rag",
+                notebook_id="notebook:1",
+                user_id=USER_ID,
+            )
+        )
+
+    assert RecordingCandidate.saved == []
+
+
+@pytest.mark.asyncio
+async def test_search_worker_without_a_user_creates_nothing(backend):
+    output = await research_search_command(
+        ResearchSearchInput(query="rag", notebook_id="notebook:1")
+    )
+
+    assert output.candidate_count == 0
+    assert RecordingCandidate.saved == []
+
+
+@pytest.mark.asyncio
+async def test_import_worker_refuses_a_foreign_notebook(backend, monkeypatch):
+    candidate = _seed_candidate()
+    monkeypatch.setattr(research_commands, "Notebook", _ForeignNotebook)
+
+    with pytest.raises(NotFoundError):
+        await research_import_command(
+            ResearchImportInput(
+                notebook_id="notebook:1",
+                candidate_ids=[candidate.id],
+                user_id=USER_ID,
+            )
+        )
+
+    assert RecordingSource.created == []
+    assert candidate.selected is False
+    assert candidate.source_id is None
+
+
+@pytest.mark.asyncio
+async def test_import_worker_without_a_user_creates_and_relates_nothing(backend):
+    candidate = _seed_candidate()
+
+    output = await research_import_command(
+        ResearchImportInput(
+            notebook_id="notebook:1",
+            candidate_ids=[candidate.id],
+        )
+    )
+
+    assert output.created == 0
+    assert output.failed == 1
+    assert RecordingSource.created == []
+    assert candidate.selected is False
+    assert candidate.source_id is None

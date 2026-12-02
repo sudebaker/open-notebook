@@ -107,9 +107,28 @@ async def research_search_command(
     if not query:
         raise ValueError("Research query is empty")
 
-    # Fail fast on a missing notebook: NotFoundError is a permanent error, so
-    # the job ends without retrying a doomed input.
-    await Notebook.get(input_data.notebook_id)
+    # A job without an owner has no account to attribute candidates to and no
+    # notebook it may legitimately read: create nothing (legacy fail-closed).
+    if not input_data.user_id:
+        logger.warning(
+            "Research search job for notebook {} has no user; refusing to search",
+            input_data.notebook_id,
+        )
+        return ResearchSearchOutput(
+            success=True,
+            query=query,
+            session_id=str(uuid.uuid4()),
+            candidate_ids=[],
+            candidate_count=0,
+            failed_count=0,
+        )
+
+    # Fail fast on a missing or foreign notebook: NotFoundError is a
+    # permanent error, so the job ends without retrying a doomed input and
+    # without reading another account's notebook.
+    notebook = await Notebook.get(input_data.notebook_id)
+    if str(notebook.owner or "") != str(input_data.user_id):
+        raise NotFoundError("Notebook not found")
 
     client = _build_mcp_client()
     try:
@@ -267,8 +286,25 @@ async def research_import_command(
     created = 0
     failed = 0
 
-    # Fail fast on a missing notebook.
-    await Notebook.get(input_data.notebook_id)
+    # Legacy jobs have no owner: import nothing rather than writing into a
+    # notebook (or creating sources) that no caller can own.
+    if not input_data.user_id:
+        logger.warning(
+            "Research import job for notebook {} has no user; refusing to import",
+            input_data.notebook_id,
+        )
+        return ResearchImportOutput(
+            success=True,
+            created=0,
+            failed=len(input_data.candidate_ids),
+        )
+
+    # Fail fast on a missing notebook, and refuse a foreign one: a job queued
+    # by a bug or before this check existed must never write into another
+    # account's notebook.
+    notebook = await Notebook.get(input_data.notebook_id)
+    if str(notebook.owner or "") != str(input_data.user_id):
+        raise NotFoundError("Notebook not found")
 
     for candidate_id in input_data.candidate_ids:
         # NotFoundError here is permanent per §5 (deleted while queued).

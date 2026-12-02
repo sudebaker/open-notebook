@@ -40,6 +40,10 @@ async def start_research_search(
     current_user: User = Depends(get_current_user),
 ) -> ResearchJobResponse:
     """Queue a web search; poll the candidates endpoint with the returned job id."""
+    # The notebook is resolved by the worker and candidates are stamped from
+    # it: a foreign or missing notebook is the same 404 and no job is queued.
+    await get_owned_or_404(Notebook, payload.notebook_id, current_user)
+
     command_args = payload.model_dump()
     # The owner always comes from the session, never from the request body.
     command_args["user_id"] = current_user.id

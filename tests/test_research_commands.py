@@ -79,7 +79,7 @@ class FakeMcpClient:
 class FakeNotebook:
     @staticmethod
     async def get(notebook_id: str) -> SimpleNamespace:
-        return SimpleNamespace(id=notebook_id)
+        return SimpleNamespace(id=notebook_id, owner=USER_ID)
 
 
 class RecordingCandidate:
@@ -207,7 +207,11 @@ async def test_search_persists_one_candidate_per_unique_url(backend):
     }
 
     output = await research_search_command(
-        ResearchSearchInput(query="research query", notebook_id="notebook:1")
+        ResearchSearchInput(
+            query="research query",
+            notebook_id="notebook:1",
+            user_id=USER_ID,
+        )
     )
 
     # URL 1 appears once despite the query-param variant; URL 2 failed fetching.
@@ -239,6 +243,7 @@ async def test_search_forwards_search_parameters_to_the_client(backend):
             count=5,
             language="es-ES",
             time_range="week",
+            user_id=USER_ID,
         )
     )
 
@@ -254,7 +259,7 @@ async def test_search_forwards_search_parameters_to_the_client(backend):
 async def test_search_blank_query_fails_permanently(backend):
     with pytest.raises(ValueError):
         await research_search_command(
-            ResearchSearchInput(query="   ", notebook_id="notebook:1")
+            ResearchSearchInput(query="   ", notebook_id="notebook:1", user_id=USER_ID)
         )
 
 
@@ -263,7 +268,9 @@ async def test_search_empty_hits_is_a_clean_empty_job(backend):
     backend.client.search_results = []
 
     output = await research_search_command(
-        ResearchSearchInput(query="obscure topic", notebook_id="notebook:1")
+        ResearchSearchInput(
+            query="obscure topic", notebook_id="notebook:1", user_id=USER_ID
+        )
     )
 
     assert output.candidate_ids == []
@@ -282,7 +289,7 @@ async def test_search_stamps_already_imported_from_duplicate_lookup(backend):
     state.duplicates_by_url = {"https://docs.example.com/a": ["source:9"]}
 
     await research_search_command(
-        ResearchSearchInput(query="again", notebook_id="notebook:1")
+        ResearchSearchInput(query="again", notebook_id="notebook:1", user_id=USER_ID)
     )
 
     saved = {str(row.url): row for row in RecordingCandidate.saved_rows}
@@ -305,7 +312,9 @@ async def test_search_total_transport_outage_propagates_for_retry(backend):
 
     with pytest.raises(ExternalServiceError):
         await research_search_command(
-            ResearchSearchInput(query="anything", notebook_id="notebook:1")
+            ResearchSearchInput(
+                query="anything", notebook_id="notebook:1", user_id=USER_ID
+            )
         )
     assert RecordingCandidate.saved_rows == []  # nothing partially persisted
 
@@ -324,7 +333,7 @@ async def test_search_isolated_tool_failure_completes_with_a_failed_candidate(ba
     }
 
     output = await research_search_command(
-        ResearchSearchInput(query="anything", notebook_id="notebook:1")
+        ResearchSearchInput(query="anything", notebook_id="notebook:1", user_id=USER_ID)
     )
 
     assert output.success is True
@@ -369,7 +378,7 @@ async def test_search_fetches_never_exceed_the_concurrency_cap(backend):
     state.client.search_results = [hit(url) for url in urls]
 
     output = await research_search_command(
-        ResearchSearchInput(query="fan-out", notebook_id="notebook:1")
+        ResearchSearchInput(query="fan-out", notebook_id="notebook:1", user_id=USER_ID)
     )
 
     assert output.success is True

@@ -58,6 +58,14 @@ def submitted(monkeypatch):
 
 
 class TestSubmitSearch:
+    @pytest.fixture(autouse=True)
+    def allow_notebook(self, monkeypatch):
+        """Search submission now authorizes its notebook before queueing."""
+        monkeypatch.setattr(
+            "api.routers.research.get_owned_or_404",
+            AsyncMock(return_value=object()),
+        )
+
     def test_returns_201_with_a_job_id(self, client, submitted):
         response = client.post(
             "/api/research/search",
