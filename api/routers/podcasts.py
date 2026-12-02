@@ -6,7 +6,7 @@ from loguru import logger
 from pydantic import BaseModel
 
 from api.auth import get_current_user
-from api.ownership import get_owned_or_404
+from api.ownership import assert_job_access, get_owned_or_404
 from api.podcast_service import (
     PodcastGenerationRequest,
     PodcastGenerationResponse,
@@ -169,9 +169,15 @@ async def generate_podcast(
 
 
 @router.get("/podcasts/jobs/{job_id}")
-async def get_podcast_job_status(job_id: str):
-    """Get the status of a podcast generation job"""
+async def get_podcast_job_status(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Get the status of a podcast generation job the caller owns."""
     try:
+        # The status payload carries the episode id/title and errors: gate it
+        # before the service reads anything.
+        await assert_job_access(job_id, current_user)
         status_data = await PodcastService.get_job_status(job_id)
         return status_data
 

@@ -4,8 +4,9 @@ from pathlib import Path
 from typing import Optional
 
 from loguru import logger
-from surreal_commands import CommandInput, CommandOutput, command
+from surreal_commands import CommandOutput, command
 
+from commands.base import OpenNotebookCommandInput
 from open_notebook.ai.models import DefaultModels
 from open_notebook.config import PODCASTS_FOLDER
 from open_notebook.database.repository import ensure_record_id, repo_query
@@ -123,7 +124,13 @@ def pick_voice_model(
     )
 
 
-class PodcastGenerationInput(CommandInput):
+class PodcastGenerationInput(OpenNotebookCommandInput):
+    """Input for podcast generation.
+
+    ``user_id`` comes from :class:`OpenNotebookCommandInput`: the worker stamps
+    it on the episode it creates so the episode belongs to the requesting user.
+    """
+
     episode_profile: str
     # Speaker profile record ID or name (the API boundary resolves the
     # user-facing name to a record ID before submitting; both are accepted
@@ -132,11 +139,6 @@ class PodcastGenerationInput(CommandInput):
     episode_name: str
     content: str
     briefing_suffix: Optional[str] = None
-    # Requesting account, set by the API at submit time. The worker stamps it
-    # on the episode it creates so the episode belongs to that user. None is
-    # kept for jobs queued before ownership existed: the episode stays
-    # ownerless instead of being assigned to somebody else.
-    user_id: Optional[str] = None
 
 
 class PodcastGenerationOutput(CommandOutput):

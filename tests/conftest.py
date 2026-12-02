@@ -40,6 +40,17 @@ def default_user() -> User:
     )
 
 
+@pytest.fixture
+def member_user() -> User:
+    return User(
+        id="user:member",
+        username="test-member",
+        password_hash="pbkdf2v1$1$00$00",
+        role="member",
+        status="active",
+    )
+
+
 @pytest.fixture(autouse=True)
 def authenticate_default_user(default_user):
     """Keep the API tests focused on their own subject, not on signing in.

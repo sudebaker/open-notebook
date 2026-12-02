@@ -156,6 +156,13 @@ def test_configuration_error_maps_to_422(client, router, target, method, url, bo
                     new=AsyncMock(return_value=["notebook:1"]),
                 )
             )
+        if router == "commands":
+            # Job access is checked before the status read, so authorize the
+            # synthetic job here: the case's subject is the typed error raised
+            # by get_command_status reaching the global handler.
+            stack.enter_context(
+                patch("api.routers.commands.assert_job_access", new=AsyncMock())
+            )
         stack.enter_context(patch(target, new=AsyncMock(side_effect=_boom)))
         response = client.request(method, url, json=body)
 

@@ -24,6 +24,8 @@ from commands.research_commands import (
 from open_notebook.exceptions import ExternalServiceError, NotFoundError
 from open_notebook.mcp_client import CandidateDraft, FetchedText, McpToolError
 
+USER_ID = "user:test"
+
 
 def hit(url: str, title: str = "A Title", snippet: str = "A snippet") -> CandidateDraft:
     return CandidateDraft(url=url, title=title, snippet=snippet)
@@ -98,6 +100,7 @@ class RecordingCandidate:
     selected: bool = False
     already_imported: bool = False
     source_id: Optional[str] = None
+    owner: Optional[str] = None
 
     def __init__(self, **kwargs: Any) -> None:
         for key, value in kwargs.items():
@@ -124,13 +127,19 @@ class RecordingSource:
     id: Optional[str] = None
 
     def __init__(
-        self, title: Any = None, asset: Any = None, full_text: Any = None
+        self,
+        title: Any = None,
+        asset: Any = None,
+        full_text: Any = None,
+        owner: Any = None,
     ) -> None:
         self.title = title
         self.asset = asset
         self.full_text = full_text
+        self.owner = owner
         self.added_notebook: Optional[str] = None
         self.vectorize_called = False
+        self.vectorize_user_id: Optional[str] = None
 
     async def save(self) -> None:
         self.id = f"source:{len(self.created_rows) + 1}"
@@ -139,8 +148,9 @@ class RecordingSource:
     async def add_to_notebook(self, notebook_id: str) -> None:
         self.added_notebook = notebook_id
 
-    async def vectorize(self) -> str:
+    async def vectorize(self, user_id: Optional[str] = None) -> str:
         self.vectorize_called = True
+        self.vectorize_user_id = user_id
         return "command:embed-job-1"
 
 
@@ -381,6 +391,7 @@ def seed(candidate_id: str, **overrides: Any) -> RecordingCandidate:
         "domain": "docs.example.com",
         "excerpt": "An excerpt",
         "full_text": "Full page text",
+        "owner": USER_ID,
     }
     row.update(overrides)
     candidate = RecordingCandidate(**row)
@@ -400,6 +411,7 @@ async def test_import_creates_a_source_and_links_the_candidate(backend):
             notebook_id="notebook:1",
             candidate_ids=["research_candidate:1"],
             embed=True,
+            user_id=USER_ID,
         )
     )
 
@@ -430,6 +442,7 @@ async def test_import_without_embed_does_not_vectorize(backend):
             notebook_id="notebook:1",
             candidate_ids=["research_candidate:1"],
             embed=False,
+            user_id=USER_ID,
         )
     )
 
@@ -445,7 +458,9 @@ async def test_import_refuses_a_candidate_without_text(backend):
 
     output = await research_import_command(
         ResearchImportInput(
-            notebook_id="notebook:1", candidate_ids=["research_candidate:1"]
+            notebook_id="notebook:1",
+            candidate_ids=["research_candidate:1"],
+            user_id=USER_ID,
         )
     )
 
@@ -460,7 +475,9 @@ async def test_import_refuses_a_candidate_with_blank_text(backend):
 
     output = await research_import_command(
         ResearchImportInput(
-            notebook_id="notebook:1", candidate_ids=["research_candidate:1"]
+            notebook_id="notebook:1",
+            candidate_ids=["research_candidate:1"],
+            user_id=USER_ID,
         )
     )
 
@@ -476,7 +493,9 @@ async def test_import_skips_an_already_imported_url(backend):
 
     output = await research_import_command(
         ResearchImportInput(
-            notebook_id="notebook:1", candidate_ids=["research_candidate:1"]
+            notebook_id="notebook:1",
+            candidate_ids=["research_candidate:1"],
+            user_id=USER_ID,
         )
     )
 
@@ -499,7 +518,9 @@ async def test_import_rejects_a_candidate_failing_url_validation(backend):
 
     output = await research_import_command(
         ResearchImportInput(
-            notebook_id="notebook:1", candidate_ids=["research_candidate:1"]
+            notebook_id="notebook:1",
+            candidate_ids=["research_candidate:1"],
+            user_id=USER_ID,
         )
     )
 
@@ -516,7 +537,9 @@ async def test_import_of_a_deleted_candidate_is_permanent(backend):
     with pytest.raises(NotFoundError):
         await research_import_command(
             ResearchImportInput(
-                notebook_id="notebook:1", candidate_ids=["research_candidate:1"]
+                notebook_id="notebook:1",
+                candidate_ids=["research_candidate:1"],
+                user_id=USER_ID,
             )
         )
     assert RecordingSource.created_rows == []

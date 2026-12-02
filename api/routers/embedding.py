@@ -107,7 +107,7 @@ async def embed_content(
             # Get the item and submit embedding job
             if source_item is not None:
                 # Submit embed_source job (returns command_id for tracking)
-                command_id = await source_item.vectorize()
+                command_id = await source_item.vectorize(user_id=current_user.id)
                 message = "Source embedding job submitted"
 
             elif note_item is not None:
@@ -118,7 +118,7 @@ async def embed_content(
                 # endpoint's whole point is submitting the embedding job,
                 # so a submission failure here (content present, no
                 # command_id) must still surface as a failure.
-                command_id = await note_item.save()
+                command_id = await note_item.save(user_id=current_user.id)
                 if not command_id and note_item.content and note_item.content.strip():
                     raise HTTPException(
                         status_code=500, detail="Failed to submit note embedding job"

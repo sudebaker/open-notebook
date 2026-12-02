@@ -597,9 +597,13 @@ class Source(OwnedObjectModel):
         await Notebook.get(notebook_id)  # raises NotFoundError if invalid/missing
         return await self.relate("reference", notebook_id)
 
-    async def vectorize(self) -> str:
+    async def vectorize(self, user_id: Optional[str] = None) -> str:
         """
         Submit vectorization as a background job using the embed_source command.
+
+        ``user_id`` is the account the embedding job acts for; the API and the
+        commands that fan out child jobs pass it so the job is scoped to the
+        same user as the source.
 
         This method leverages the job-based architecture to prevent HTTP connection
         pool exhaustion when processing large documents. The embed_source command:
@@ -625,7 +629,7 @@ class Source(OwnedObjectModel):
             command_id = submit_command(
                 "open_notebook",
                 "embed_source",
-                {"source_id": str(self.id)},
+                {"source_id": str(self.id), "user_id": user_id},
             )
 
             command_id_str = str(command_id)
@@ -660,11 +664,9 @@ class Source(OwnedObjectModel):
         Args:
             insight_type: Type/category of the insight
             content: The insight content text
-            user_id: Owner to stamp on the insight. The worker currently runs
-                without an authenticated user, so callers inside commands leave
-                it unset and the create_insight command inherits the source's
-                owner instead. TODO(Task 14): require the job user once the
-                worker carries one.
+            user_id: Owner to stamp on the insight. Commands forward the job's
+                user here; legacy jobs queued without one fall back to the
+                source's owner inside the create_insight command.
 
         Returns:
             command_id for optional tracking
@@ -791,12 +793,15 @@ class Note(OwnedObjectModel):
             raise InvalidInputError("Note content cannot be empty")
         return v
 
-    async def save(self) -> Optional[str]:
+    async def save(self, user_id: Optional[str] = None) -> Optional[str]:
         """
         Save the note and submit embedding command.
 
         Overrides ObjectModel.save() to submit an async embed_note command
         after saving, instead of inline embedding.
+
+        ``user_id`` is forwarded to that child job so the embedding work is
+        scoped to the note's account.
 
         Returns:
             Optional[str]: The command_id if embedding was submitted, None
@@ -816,7 +821,7 @@ class Note(OwnedObjectModel):
                 command_id = submit_command(
                     "open_notebook",
                     "embed_note",
-                    {"note_id": str(self.id)},
+                    {"note_id": str(self.id), "user_id": user_id},
                 )
                 logger.debug(f"Submitted embed_note command {command_id} for {self.id}")
                 return command_id

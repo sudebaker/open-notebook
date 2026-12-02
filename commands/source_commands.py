@@ -3,8 +3,9 @@ from typing import Any, Dict, List, Optional
 
 from langchain_core.runnables import RunnableConfig
 from loguru import logger
-from surreal_commands import CommandInput, CommandOutput, command
+from surreal_commands import CommandOutput, command
 
+from commands.base import OpenNotebookCommandInput
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.notebook import (
     PLACEHOLDER_SOURCE_TITLE,
@@ -28,7 +29,7 @@ except ImportError as e:
     raise ValueError("graphs not available")
 
 
-class SourceProcessingInput(CommandInput):
+class SourceProcessingInput(OpenNotebookCommandInput):
     source_id: str
     content_state: Dict[str, Any]
     notebook_ids: List[str]
@@ -164,6 +165,9 @@ async def process_source_command(
                 "apply_transformations": transformations,
                 "embed": input_data.embed,
                 "source_id": input_data.source_id,  # Add the source_id to the state
+                # Child jobs (embed_source, create_insight) inherit the job's
+                # account so the worker never creates ownerless rows.
+                "user_id": input_data.user_id,
             }
         )
 
@@ -229,7 +233,7 @@ async def process_source_command(
 # =============================================================================
 
 
-class RunTransformationInput(CommandInput):
+class RunTransformationInput(OpenNotebookCommandInput):
     """Input for running a transformation on an existing source."""
 
     source_id: str
@@ -309,7 +313,11 @@ async def run_transformation_command(
         # LangGraph accepts a partial state dict at runtime, but its typed
         # overloads require the full state type (langgraph typing limitation).
         await transform_graph.ainvoke(  # type: ignore[call-overload]
-            input=dict(source=source, transformation=transformation),
+            input=dict(
+                source=source,
+                transformation=transformation,
+                user_id=input_data.user_id,
+            ),
             config=RunnableConfig(configurable={"model_id": transformation.model_id}),
         )
 

@@ -1,11 +1,14 @@
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from loguru import logger
 from pydantic import BaseModel
 from surreal_commands import registry
 
+from api.auth import get_current_user
 from api.command_service import CommandService
+from api.ownership import assert_job_access
+from open_notebook.domain.user import User
 from open_notebook.exceptions import OpenNotebookError
 
 router = APIRouter()
@@ -22,9 +25,13 @@ class CommandJobStatusResponse(BaseModel):
 
 
 @router.get("/commands/jobs/{job_id}", response_model=CommandJobStatusResponse)
-async def get_command_job_status(job_id: str):
-    """Get the status of a specific command job"""
+async def get_command_job_status(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Get the status of a specific command job the caller owns."""
     try:
+        await assert_job_access(job_id, current_user)
         status_data = await CommandService.get_command_status(job_id)
         return CommandJobStatusResponse(**status_data)
 
@@ -42,11 +49,15 @@ async def list_command_jobs(
     command_filter: Optional[str] = Query(None, description="Filter by command name"),
     status_filter: Optional[str] = Query(None, description="Filter by status"),
     limit: int = Query(50, description="Maximum number of jobs to return"),
+    current_user: User = Depends(get_current_user),
 ):
-    """List command jobs with optional filtering"""
+    """List the caller's command jobs with optional filtering."""
     try:
         jobs = await CommandService.list_command_jobs(
-            command_filter=command_filter, status_filter=status_filter, limit=limit
+            current_user.id or "",
+            command_filter=command_filter,
+            status_filter=status_filter,
+            limit=limit,
         )
         return jobs
 
@@ -60,10 +71,13 @@ async def list_command_jobs(
 
 
 @router.delete("/commands/jobs/{job_id}")
-async def cancel_command_job(job_id: str):
-    """Cancel a running command job"""
+async def cancel_command_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Cancel a running command job the caller owns."""
     try:
-        success = await CommandService.cancel_command_job(job_id)
+        success = await CommandService.cancel_command_job(job_id, current_user)
         return {"job_id": job_id, "cancelled": success}
 
     except HTTPException:

@@ -456,7 +456,7 @@ class TestSourceDomain:
             mock_submit.assert_called_once_with(
                 "open_notebook",
                 "embed_source",
-                {"source_id": "source:test_valid"},
+                {"source_id": "source:test_valid", "user_id": None},
             )
             assert result == "command:123"
 

@@ -27,6 +27,16 @@ def client():
     return TestClient(app)
 
 
+@pytest.fixture(autouse=True)
+def allow_job_access(monkeypatch):
+    """These tests exercise the poll payload, not job authorization.
+
+    Job access has its own cases in tests/test_job_ownership.py and
+    tests/test_research_ownership.py.
+    """
+    monkeypatch.setattr("api.routers.research.assert_job_access", AsyncMock())
+
+
 def candidate_row(full_text, *, already_imported=False):
     return SimpleNamespace(
         id="research_candidate:1",
@@ -98,7 +108,10 @@ class TestSubmitSearch:
 
 
 class TestSubmitImport:
-    def test_returns_202_with_a_job_id(self, client, submitted):
+    def test_returns_202_with_a_job_id(self, client, submitted, monkeypatch):
+        monkeypatch.setattr(
+            "api.routers.research.get_owned_or_404", AsyncMock(return_value=object())
+        )
         response = client.post(
             "/api/research/import",
             json={
@@ -146,8 +159,9 @@ class TestCandidatesPoll:
             candidate_row("", already_imported=True),
         ]
 
-        async def fake_get_by_ids(ids):
+        async def fake_get_by_ids(ids, owner_id=None):
             assert ids == ["research_candidate:1"]
+            assert owner_id == "user:test"
             return rows
 
         monkeypatch.setattr(

@@ -13,6 +13,7 @@ from typing import (
 from loguru import logger
 from surreal_commands import CommandInput, CommandOutput, command, submit_command
 
+from commands.base import OpenNotebookCommandInput
 from open_notebook.ai.models import model_manager
 from open_notebook.database.repository import ensure_record_id, repo_insert, repo_query
 from open_notebook.domain.notebook import Note, Source, SourceInsight
@@ -142,7 +143,7 @@ async def _embed_markdown_record(
     return {}, ""
 
 
-class RebuildEmbeddingsInput(CommandInput):
+class RebuildEmbeddingsInput(OpenNotebookCommandInput):
     mode: Literal["existing", "all"]
     include_sources: bool = True
     include_notes: bool = True
@@ -161,15 +162,16 @@ class RebuildEmbeddingsOutput(CommandOutput):
     error_message: Optional[str] = None
 
 
-class CreateInsightInput(CommandInput):
-    """Input for creating a source insight with automatic retry on conflicts."""
+class CreateInsightInput(OpenNotebookCommandInput):
+    """Input for creating a source insight with automatic retry on conflicts.
+
+    ``user_id`` comes from :class:`OpenNotebookCommandInput`; insight creation
+    falls back to the source's owner only for legacy jobs queued without one.
+    """
 
     source_id: str
     insight_type: str
     content: str
-    # TODO(Task 14): the worker runs without an authenticated user today, so
-    # the command falls back to the source's owner when this is unset.
-    user_id: Optional[str] = None
 
 
 class CreateInsightOutput(CommandOutput):
@@ -181,7 +183,7 @@ class CreateInsightOutput(CommandOutput):
     error_message: Optional[str] = None
 
 
-class EmbedNoteInput(CommandInput):
+class EmbedNoteInput(OpenNotebookCommandInput):
     """Input for embedding a single note."""
 
     note_id: str
@@ -196,13 +198,10 @@ class EmbedNoteOutput(CommandOutput):
     error_message: Optional[str] = None
 
 
-class EmbedInsightInput(CommandInput):
+class EmbedInsightInput(OpenNotebookCommandInput):
     """Input for embedding a single source insight."""
 
     insight_id: str
-    # TODO(Task 14): optional until the worker carries the job user; embedding
-    # only needs the record itself today.
-    user_id: Optional[str] = None
 
 
 class EmbedInsightOutput(CommandOutput):
@@ -214,7 +213,7 @@ class EmbedInsightOutput(CommandOutput):
     error_message: Optional[str] = None
 
 
-class EmbedSourceInput(CommandInput):
+class EmbedSourceInput(OpenNotebookCommandInput):
     """Input for embedding a source (creates multiple chunk embeddings)."""
 
     source_id: str
@@ -467,10 +466,9 @@ async def create_insight_command(
             f"type={input_data.insight_type}"
         )
 
-        # 1. Create insight record in database. The insight belongs to the same
-        # account as its source: use the caller's id when present, otherwise
-        # inherit the source's owner (jobs run without an authenticated user
-        # until Task 14).
+        # 1. Create insight record in database. The insight belongs to the
+        # job's user; for jobs queued before ownership existed (no user_id),
+        # inherit the source's owner so it is not left ownerless.
         owner = input_data.user_id
         if not owner:
             source = await Source.get(input_data.source_id)
@@ -617,10 +615,17 @@ async def collect_items_for_rebuild(
 
 
 def _submit_embedding_jobs(
-    kind: str, command_name: str, id_field: str, item_ids: List[str]
+    kind: str,
+    command_name: str,
+    id_field: str,
+    item_ids: List[str],
+    user_id: Optional[str] = None,
 ) -> Tuple[int, int]:
     """
     Submit one embedding command per item, logging progress every 50 items.
+
+    ``user_id`` is forwarded to each child job so the rebuild's owner also
+    owns the embedding jobs it fans out.
 
     Returns:
         (submitted_count, failed_count)
@@ -633,7 +638,7 @@ def _submit_embedding_jobs(
             submit_command(
                 "open_notebook",
                 command_name,
-                {id_field: item_id},
+                {id_field: item_id, "user_id": user_id},
             )
             submitted += 1
 
@@ -711,13 +716,17 @@ async def rebuild_embeddings_command(
 
         # Submit one embedding command per item, per kind
         sources_submitted, sources_failed = _submit_embedding_jobs(
-            "source", "embed_source", "source_id", items["sources"]
+            "source", "embed_source", "source_id", items["sources"], input_data.user_id
         )
         notes_submitted, notes_failed = _submit_embedding_jobs(
-            "note", "embed_note", "note_id", items["notes"]
+            "note", "embed_note", "note_id", items["notes"], input_data.user_id
         )
         insights_submitted, insights_failed = _submit_embedding_jobs(
-            "insight", "embed_insight", "insight_id", items["insights"]
+            "insight",
+            "embed_insight",
+            "insight_id",
+            items["insights"],
+            input_data.user_id,
         )
         failed_submissions = sources_failed + notes_failed + insights_failed
 

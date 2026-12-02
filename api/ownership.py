@@ -15,6 +15,7 @@ from typing import Dict, Iterable, Type, TypeVar
 
 from surrealdb import RecordID
 
+from api.command_service import CommandService
 from open_notebook.database.repository import ensure_record_id
 from open_notebook.domain.base import ObjectModel, OwnedObjectModel
 from open_notebook.domain.user import User
@@ -143,6 +144,39 @@ async def get_owned_many_or_404(
         full_id = _with_table_prefix(model_cls.table_name, record_id)
         resolved[full_id] = await get_owned_or_404(model_cls, full_id, user)
     return resolved
+
+
+async def assert_job_access(job_id: str, user: User) -> None:
+    """Require that ``user`` may read or cancel the job ``job_id``.
+
+    A job's owner is the ``user_id`` carried in its args. Unknown jobs, jobs
+    owned by another account, and legacy jobs queued before ownership existed
+    (no ``user_id`` key) all raise the same ``"Job not found"`` 404, so a
+    caller cannot probe for job ids it cannot see. Legacy jobs are visible to
+    admins only: there is no owner to match a member against, and claiming
+    them would expose whichever process queued them.
+
+    Args:
+        job_id: The command record id, e.g. ``"command:abc"``.
+        user: The authenticated user the request is acting for.
+
+    Raises:
+        NotFoundError: The job is missing, ownerless, or owned by somebody
+            else.
+    """
+    try:
+        job_user = await CommandService.get_job_user_id(job_id)
+    except NotFoundError:
+        raise _not_found("job") from None
+
+    if job_user is None:
+        # Ownerless legacy job: admins only, never claimable by a member.
+        if user.role == "admin":
+            return
+        raise _not_found("job")
+
+    if job_user != str(user.id):
+        raise _not_found("job")
 
 
 def assert_owner(record, user: User) -> None:

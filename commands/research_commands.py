@@ -15,9 +15,10 @@ import uuid
 from typing import List, Optional, Tuple
 
 from loguru import logger
-from surreal_commands import CommandInput, CommandOutput, command
+from surreal_commands import CommandOutput, command
 
 from api.routers.sources import find_duplicate_sources, normalize_source_url
+from commands.base import OpenNotebookCommandInput
 from open_notebook.config import MCP_ORCHESTRATOR_KEY, MCP_ORCHESTRATOR_URL
 from open_notebook.domain.notebook import (
     Asset,
@@ -44,7 +45,7 @@ from open_notebook.utils.url_validation import validate_url
 FETCH_CONCURRENCY = 3
 
 
-class ResearchSearchInput(CommandInput):
+class ResearchSearchInput(OpenNotebookCommandInput):
     query: str
     notebook_id: str
     count: int = 10
@@ -63,7 +64,7 @@ class ResearchSearchOutput(CommandOutput):
     failed_count: int = 0
 
 
-class ResearchImportInput(CommandInput):
+class ResearchImportInput(OpenNotebookCommandInput):
     notebook_id: str
     candidate_ids: List[str]
     embed: bool = False
@@ -118,7 +119,9 @@ async def research_search_command(
             language=input_data.language,
             time_range=input_data.time_range,
         )
-        persisted = await _persist_candidates(query, hits, client)
+        persisted = await _persist_candidates(
+            query, hits, client, owner_id=input_data.user_id
+        )
     finally:
         await client.aclose()
 
@@ -132,9 +135,17 @@ async def research_search_command(
 
 
 async def _persist_candidates(
-    query: str, hits: List[CandidateDraft], client: McpClient
+    query: str,
+    hits: List[CandidateDraft],
+    client: McpClient,
+    owner_id: Optional[str] = None,
 ) -> ResearchSearchOutput:
-    """Fetch every unique hit (capped concurrency) and persist the candidates."""
+    """Fetch every unique hit (capped concurrency) and persist the candidates.
+
+    Every candidate belongs to ``owner_id`` (the job's user), and the
+    duplicate lookup is scoped to that same account so one user's existing
+    source never marks another user's candidate as imported.
+    """
     session_id = str(uuid.uuid4())
 
     # Within-session dedupe by normalized URL: trivially different spellings
@@ -201,12 +212,15 @@ async def _persist_candidates(
             # of the fetched text.
             excerpt=excerpt,
             full_text=full_text,
+            # Candidate ownership follows the job, so the poll and import
+            # endpoints can scope by the requesting account.
+            owner=owner_id,
             # Duplicate check against existing sources at search time (§4.5);
-            # import still re-checks fresh state.
+            # import still re-checks fresh state. Scoped to the job's user so
+            # another account's source never marks this candidate imported.
             already_imported=bool(
-                # TODO(Task 14): pass the job user once commands carry one.
                 await find_duplicate_sources(
-                    source_type="link", url=hit.url, owner_id=None
+                    source_type="link", url=hit.url, owner_id=owner_id
                 )
             ),
         )
@@ -241,11 +255,14 @@ async def research_import_command(
     """Turn selected candidates into sources; never create an empty source.
 
     A candidate whose text is empty/missing is refused (marked in the failed
-    count) rather than saved blank; an already-imported URL is skipped via the
-    fresh duplicate lookup. A candidate deleted between search and import is
-    permanent (NotFoundError in stop_on): the job fails without retrying the
-    whole batch (spec §5). ``process_source`` is intentionally never used —
-    ``full_text`` already holds the extracted text.
+    count) rather than saved blank; a candidate the job's user does not own is
+    treated the same way, so a forged id can never import another account's
+    research (ownerless pre-ownership candidates stay invisible). An
+    already-imported URL is skipped via the fresh duplicate lookup. A candidate
+    deleted between search and import is permanent (NotFoundError in stop_on):
+    the job fails without retrying the whole batch (spec §5).
+    ``process_source`` is intentionally never used — ``full_text`` already
+    holds the extracted text.
     """
     created = 0
     failed = 0
@@ -256,6 +273,18 @@ async def research_import_command(
     for candidate_id in input_data.candidate_ids:
         # NotFoundError here is permanent per §5 (deleted while queued).
         candidate = await ResearchCandidate.get(candidate_id)
+        # Only the job's user may import a candidate. A foreign or ownerless
+        # candidate is indistinguishable from a missing one (counted as
+        # refused, never turned into a source).
+        if not input_data.user_id or str(candidate.owner or "") != str(
+            input_data.user_id
+        ):
+            logger.warning(
+                "Candidate {} is not owned by the job user; refusing import",
+                candidate_id,
+            )
+            failed += 1
+            continue
         if not candidate.full_text or not candidate.full_text.strip():
             failed += 1
             continue
@@ -270,9 +299,10 @@ async def research_import_command(
             failed += 1
             continue
 
-        # TODO(Task 14): pass the job user once commands carry one.
         duplicates = await find_duplicate_sources(
-            source_type="link", url=candidate.url, owner_id=None
+            source_type="link",
+            url=candidate.url,
+            owner_id=input_data.user_id,
         )
         if duplicates:
             # Fresh state, so a source imported elsewhere since the search is
@@ -286,12 +316,14 @@ async def research_import_command(
             title=candidate.title or fallback_source_title(url=candidate.url),
             asset=Asset(url=candidate.url),
             full_text=candidate.full_text,
+            owner=input_data.user_id,
         )
         await source.save()
         await source.add_to_notebook(input_data.notebook_id)
         if input_data.embed:
-            # Reuse of the existing pipeline: vectorize submits embed_source.
-            job_id = await source.vectorize()
+            # Reuse of the existing pipeline: vectorize submits embed_source,
+            # forwarding the job's user to the child job.
+            job_id = await source.vectorize(user_id=input_data.user_id)
             logger.info("Embed job submitted for source {}: {}", source.id, job_id)
 
         candidate.selected = True

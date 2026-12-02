@@ -101,7 +101,7 @@ async def create_note(
         if note_data.notebook_id:
             await get_owned_or_404(Notebook, note_data.notebook_id, current_user)
 
-        command_id = await new_note.save()
+        command_id = await new_note.save(user_id=current_user.id)
 
         if note_data.notebook_id:
             await new_note.add_to_notebook(note_data.notebook_id)
@@ -176,7 +176,7 @@ async def update_note(
                     status_code=400, detail="note_type must be 'human' or 'ai'"
                 )
 
-        command_id = await note.save()
+        command_id = await note.save(user_id=current_user.id)
 
         return NoteResponse(
             id=note.id or "",

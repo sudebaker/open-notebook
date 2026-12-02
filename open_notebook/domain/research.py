@@ -5,7 +5,7 @@ search and import jobs never have to re-scrape: the search command fills
 ``full_text`` at search time and the import command reads it back.
 """
 
-from typing import ClassVar, List, Optional, Union
+from typing import Any, ClassVar, Dict, List, Optional, Union
 from urllib.parse import urlparse
 
 from loguru import logger
@@ -82,20 +82,30 @@ class ResearchCandidate(OwnedObjectModel):
         return value
 
     @classmethod
-    async def get_by_ids(cls, ids: List[str]) -> List["ResearchCandidate"]:
+    async def get_by_ids(
+        cls, ids: List[str], owner_id: Optional[str] = None
+    ) -> List["ResearchCandidate"]:
         """Fetch candidates by their record ids, in insertion order.
 
         Kept explicit (not ObjectModel.get per id) because the candidates
         poll endpoint loads many candidates of one job in a single query.
+
+        When ``owner_id`` is given the query is restricted to that account's
+        candidates: ownerless legacy candidates and another user's rows are
+        never returned.
         """
         if not ids:
             return []
+        query = "SELECT * FROM research_candidate WHERE id IN $ids"
+        params: Dict[str, Any] = {
+            "ids": [ensure_record_id(candidate_id) for candidate_id in ids]
+        }
+        if owner_id:
+            query += " AND owner = $owner_id"
+            params["owner_id"] = ensure_record_id(owner_id)
+        query += " ORDER BY created ASC"
         try:
-            rows = await repo_query(
-                "SELECT * FROM research_candidate WHERE id IN $ids"
-                " ORDER BY created ASC",
-                {"ids": [ensure_record_id(candidate_id) for candidate_id in ids]},
-            )
+            rows = await repo_query(query, params)
         except Exception as e:
             logger.error(f"Error fetching research candidates: {str(e)}")
             logger.exception(e)

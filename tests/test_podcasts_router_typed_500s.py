@@ -94,6 +94,15 @@ def client():
     return TestClient(app, raise_server_exceptions=False)
 
 
+@pytest.fixture(autouse=True)
+def allow_job_access(monkeypatch):
+    """The job-status case is about typed 500s, not job authorization.
+
+    Authorization has its own cases in tests/test_job_ownership.py.
+    """
+    monkeypatch.setattr("api.routers.podcasts.assert_job_access", AsyncMock())
+
+
 # STUB: What the client sees
 @pytest.mark.parametrize(
     "name, patch_target, method, url, body, message",
@@ -124,7 +133,7 @@ DIRECT_CASES = [
     (
         "job_status",
         "api.routers.podcasts.PodcastService.get_job_status",
-        lambda: get_podcast_job_status("command:abc"),
+        lambda: get_podcast_job_status("command:abc", TEST_USER),
     ),
     (
         "list_episodes",
@@ -185,7 +194,7 @@ MOCK_CASES = [
     (
         "job_status",
         "api.routers.podcasts.PodcastService.get_job_status",
-        lambda: get_podcast_job_status("command:abc"),
+        lambda: get_podcast_job_status("command:abc", TEST_USER),
         call("command:abc"),
     ),
     (

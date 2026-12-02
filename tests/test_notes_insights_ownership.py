@@ -46,8 +46,9 @@ def test_get_update_delete_foreign_note_return_404(client):
 def test_create_note_sets_owner(client, default_user):
     saved = {}
 
-    async def fake_save(self):
+    async def fake_save(self, user_id=None):
         saved["note"] = self
+        saved["user_id"] = user_id
         self.id = "note:1"
         return None
 
@@ -57,6 +58,8 @@ def test_create_note_sets_owner(client, default_user):
         )
     assert response.status_code == 200
     assert str(saved["note"].owner) == default_user.id
+    # The embed_note child job carries the same account.
+    assert saved["user_id"] == default_user.id
 
 
 def test_foreign_insight_and_source_insights_return_404(client):

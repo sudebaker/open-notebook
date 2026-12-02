@@ -144,7 +144,7 @@ async def test_complete_output_is_saved(transformation_call, metadata):
     invoke, save = transformation_call
     result = await invoke("<think>Reasoning</think>Complete answer.", metadata)
     assert result == {"output": "Complete answer."}
-    save.assert_awaited_once_with("Summary", "Complete answer.")
+    save.assert_awaited_once_with("Summary", "Complete answer.", user_id=None)
 
 
 @pytest.mark.asyncio
