@@ -65,7 +65,9 @@ async def get_or_404(model_cls: Type[ObjectT], record_id: str) -> ObjectT:
     then applies its own visibility check via :func:`assert_owner`: the domain
     layer's missing-row message is replaced here with the same ``"<Table> not
     found"`` text a foreign row produces, so the caller cannot tell the two
-    apart.
+    apart. An id that names a different table is rejected as missing too:
+    ``ObjectModel.get`` is polymorphic and would otherwise return (and let a
+    caller act on) a row from that other table.
 
     Args:
         model_cls: Any :class:`ObjectModel` subclass.
@@ -77,12 +79,35 @@ async def get_or_404(model_cls: Type[ObjectT], record_id: str) -> ObjectT:
     Raises:
         NotFoundError: The record does not exist.
     """
-    not_found = _not_found(model_cls.table_name)
+    table_name = getattr(model_cls, "table_name", "")
+    not_found = _not_found(table_name)
+
+    # ``ObjectModel.get`` is polymorphic: ``Note.get("source:abc")`` returns a
+    # ``Source`` instead of failing. Acting on that object would read, mutate or
+    # delete a row from the wrong table, and reporting the loaded table's name
+    # would turn the 404 into a cross-table existence oracle. Reject a record id
+    # that names another table before the database is touched.
+    prefix, separator, _ = record_id.partition(":")
+    if isinstance(table_name, str) and table_name and separator:
+        if prefix != table_name:
+            raise not_found
+
     try:
         record = await model_cls.get(record_id)
     except NotFoundError:
         raise not_found from None
     if record is None:
+        raise not_found
+    # Only real domain objects are type-checked: characterization tests patch
+    # ``model_cls.get`` with lightweight stand-ins, while every persisted row is
+    # an ``ObjectModel``. A loaded object of another model class can only happen
+    # through the polymorphic path, and the prefix guard above already stops
+    # the normal case.
+    if (
+        isinstance(record, ObjectModel)
+        and isinstance(model_cls, type)
+        and not isinstance(record, model_cls)
+    ):
         raise not_found
     return record
 
