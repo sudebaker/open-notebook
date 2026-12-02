@@ -142,7 +142,7 @@ Never pass user-provided file paths directly to file reading or content extracti
 
 ### Authentication
 
-Open Notebook uses local accounts and server-side sessions ([ADR-015](decisions/ADR-015-multi-user-session-auth.md)). Every data route declares `get_current_user` (`api/auth.py`); only `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/config` and `/health` are public.
+Open Notebook uses local accounts and server-side sessions ([ADR-015](decisions/ADR-015-multi-user-session-auth.md)). Every data route declares `get_current_user` (`api/auth.py`); only `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/config` and `/health` are public. `/docs`, `/redoc` and `/openapi.json` are also unauthenticated so client generators can read the schema, but they expose no application data.
 
 - **Passwords** are PBKDF2-HMAC-SHA256 with a per-user random salt and 600k iterations (`open_notebook/utils/passwords.py`). Users change their own password after proving the current one; an admin reset revokes the user's sessions.
 - **Session tokens** are 32 random bytes, returned once and sent as `Authorization: Bearer <token>`. The database stores only the SHA-256 digest (`session.token_hash`), so a database leak cannot be replayed. Sessions slide on a 30-day expiry (`last_seen_at` written at most once a minute). Logout and admin revocation delete the row and drop the in-process cache immediately; an isolated process may trust a cached lookup for up to 30 seconds.

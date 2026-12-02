@@ -39,7 +39,7 @@ curl http://localhost:5055/api/notebooks -H "Authorization: Bearer $TOKEN"
 
 - A fresh install has no account: call `GET /api/auth/status` (`{"needs_setup": true}`), then `POST /api/auth/setup` with `{"token": "<one-time token from the API log>", "username": "...", "password": "..."}`. Setup is refused once any account exists.
 - `POST /api/auth/logout` revokes the presented session; `GET /api/auth/me` returns the account behind it. Sessions expire after 30 days of inactivity.
-- These paths never need auth: `/`, `/health`, `/docs`, `/redoc`, `/openapi.json`, `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/config`. `OPTIONS` (CORS preflight) requests also pass.
+- These paths never need auth: `/health`, `/docs`, `/redoc`, `/openapi.json`, `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/config`. `OPTIONS` (CORS preflight) requests also pass. The API banner at `/` does require a session.
 - A missing, malformed, expired or revoked token returns `401`. A disabled account returns the same `401`. A member calling an admin-only route returns `403`.
 - Repeated failed logins for the same username and client address return `429` with `Retry-After`.
 - Usernames are case-insensitive and stored lowercased; passwords are UTF-8.

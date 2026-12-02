@@ -52,7 +52,7 @@ Variables read by the frontend (`API_URL`, `INTERNAL_API_URL`, `NEXT_PUBLIC_*`, 
 | `OPEN_NOTEBOOK_ENCRYPTION_KEY_FILE` | none | API + Worker | Path to a file holding the encryption key (Docker secrets). Checked before `OPEN_NOTEBOOK_ENCRYPTION_KEY` |
 | `OPEN_NOTEBOOK_ADMIN_USER` | none | API | Username for the first admin, created automatically on a fresh database only when `OPEN_NOTEBOOK_ADMIN_PASSWORD` is also set. 3–64 characters from `a-z`, `0-9`, `.`, `_`, `-`; lowercased. Otherwise use the one-time setup token from the API log. See [Security](security.md#accounts-and-sessions) |
 | `OPEN_NOTEBOOK_ADMIN_PASSWORD` | none | API | Password for the first admin, at least 8 characters. Set both admin variables or neither; an invalid pair falls back to the setup token |
-| `CORS_ORIGINS` | `*` (localhost and same host only) | API | Comma-separated origins allowed to call the API, e.g. `https://notebook.example.com`. An explicit value, including `*`, replaces the default. While it is unset or blank, the API allows only localhost origins and pages on the same host name as the API, regardless of authentication. It logs which default applies. Restart the API after changing it. See [Security](security.md#cors-origins) |
+| `CORS_ORIGINS` | localhost and same host only | API | Comma-separated origins allowed to call the API, e.g. `https://notebook.example.com`. An explicit value, including `*`, replaces the default. While it is unset or blank, the API allows only localhost origins and pages on the same host name as the API, regardless of authentication. It logs which default applies. Restart the API after changing it. See [Security](security.md#cors-origins) |
 
 ---
 

@@ -311,7 +311,7 @@ The `[Config]` messages in the browser console only appear in development builds
 
 ## Related
 
-- [Security Configuration](security.md) — password, CORS, hardening
+- [Security Configuration](security.md) — accounts and sessions, CORS, hardening
 - [Environment Reference](environment-reference.md) — all variables
 - [Connection Issues](../6-TROUBLESHOOTING/connection-issues.md) — when the UI can't reach the API
 - [Docker Compose installation](../1-INSTALLATION/docker-compose.md)
