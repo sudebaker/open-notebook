@@ -17,7 +17,7 @@ Whatever runs it (Docker on your machine or a hosting platform) must provide:
 | **`OPEN_NOTEBOOK_ENCRYPTION_KEY`** | Required. A long random secret; keep it, or saved API keys can't be decrypted. |
 | **`SURREAL_URL`** | `ws://localhost:8000/rpc` (the database runs inside the same container). |
 | **`SURREAL_USER`, `SURREAL_PASSWORD`** | Both `root` (see below). |
-| **`OPEN_NOTEBOOK_PASSWORD`** | Required on anything reachable from a network. Authentication is off when it's unset. |
+| **`OPEN_NOTEBOOK_ADMIN_USER`, `OPEN_NOTEBOOK_ADMIN_PASSWORD`** | Optional: pre-create the first admin. Otherwise use the one-time setup token printed in the API log. |
 | **`API_URL`** | Set it to the public URL of the app (for example `https://notebook.example.com`) when only one port is reachable. The browser then sends API calls through the UI server instead of to port 5055. |
 
 The embedded database always starts with user `root` and password `root`, so set `SURREAL_USER=root` and `SURREAL_PASSWORD=root`. Any other value breaks the connection. Don't publish port `8000`; nothing outside the container needs it.
@@ -46,7 +46,7 @@ services:
     restart: always
 ```
 
-Replace the encryption key with a long random secret you generate yourself (see [Set your encryption key](docker-compose.md#step-2-set-your-encryption-key)). If other devices can reach this machine, also add `- OPEN_NOTEBOOK_PASSWORD=...` or bind the ports to `127.0.0.1`. Then:
+Replace the encryption key with a long random secret you generate yourself (see [Set your encryption key](docker-compose.md#step-2-set-your-encryption-key)). If other devices can reach this machine, create the admin before exposing it (setup token in the log, or the admin variables above) or bind the ports to `127.0.0.1`. Then:
 
 ```bash
 docker compose up -d

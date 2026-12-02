@@ -21,22 +21,30 @@ Outside `/api`: `GET /health` returns `{"status": "healthy"}`, and `GET /` retur
 
 ## Authentication
 
-If `OPEN_NOTEBOOK_PASSWORD` (or `OPEN_NOTEBOOK_PASSWORD_FILE`) is set, every request needs:
+Every data request needs a live session token:
 
 ```
-Authorization: Bearer <password>
+Authorization: Bearer <session-token>
 ```
+
+Get one by logging in with a local account:
 
 ```bash
-curl http://localhost:5055/api/notebooks -H "Authorization: Bearer $OPEN_NOTEBOOK_PASSWORD"
+TOKEN=$(curl -s http://localhost:5055/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "admin", "password": "your-password"}' | jq -r '.token')
+
+curl http://localhost:5055/api/notebooks -H "Authorization: Bearer $TOKEN"
 ```
 
-- If no password is set, auth is disabled and all requests pass.
-- These paths never need auth: `/`, `/health`, `/docs`, `/redoc`, `/openapi.json`, `/api/auth/status`, `/api/config`. `OPTIONS` (CORS preflight) requests also pass.
-- A missing, malformed or wrong header returns `401`.
-- Non-ASCII passwords are supported; send them UTF-8 encoded.
+- A fresh install has no account: call `GET /api/auth/status` (`{"needs_setup": true}`), then `POST /api/auth/setup` with `{"token": "<one-time token from the API log>", "username": "...", "password": "..."}`. Setup is refused once any account exists.
+- `POST /api/auth/logout` revokes the presented session; `GET /api/auth/me` returns the account behind it. Sessions expire after 30 days of inactivity.
+- These paths never need auth: `/`, `/health`, `/docs`, `/redoc`, `/openapi.json`, `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/config`. `OPTIONS` (CORS preflight) requests also pass.
+- A missing, malformed, expired or revoked token returns `401`. A disabled account returns the same `401`. A member calling an admin-only route returns `403`.
+- Repeated failed logins for the same username and client address return `429` with `Retry-After`.
+- Usernames are case-insensitive and stored lowercased; passwords are UTF-8.
 
-This is a single shared password (`api/auth.py`), not user accounts. See [security.md](security.md).
+The caller sees only their own content, and a record they cannot see answers `404`, not `403`. Admins manage users and infrastructure but have no access to private content. See [ADR-015](decisions/ADR-015-multi-user-session-auth.md) and [security.md](security.md).
 
 ## Resource map
 
@@ -76,13 +84,13 @@ A notebook chat turn takes two calls. The `context` that `/api/chat/execute` exp
 
 ```bash
 CONTEXT=$(curl -s http://localhost:5055/api/chat/context \
-  -H "Authorization: Bearer $OPEN_NOTEBOOK_PASSWORD" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"notebook_id": "notebook:...", "context_config": {"sources": {"source:...": "full content"}, "notes": {}}}' \
   | jq '.context')
 
 curl http://localhost:5055/api/chat/execute \
-  -H "Authorization: Bearer $OPEN_NOTEBOOK_PASSWORD" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d "$(jq -n --argjson context "$CONTEXT" '{session_id: "chat_session:...", message: "Summarize this source", context: $context}')"
 ```
@@ -95,7 +103,7 @@ Sending the `context_config` itself to `/api/chat/execute` is accepted, but the 
 
 ```bash
 curl -N http://localhost:5055/api/search/ask \
-  -H "Authorization: Bearer $OPEN_NOTEBOOK_PASSWORD" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"question": "What are the main findings?", "strategy_model": "model:...", "answer_model": "model:...", "final_answer_model": "model:..."}'
 ```
@@ -109,12 +117,13 @@ Errors return JSON with a `detail` message. Domain errors map to status codes in
 | Status | Meaning (exception) |
 |---|---|
 | 400 | Invalid input (`InvalidInputError`) |
-| 401 | Missing or wrong password, or a provider rejected the API key (`AuthenticationError`) |
-| 404 | Record not found (`NotFoundError`) |
+| 401 | Missing, invalid or expired session; disabled account; or a provider rejected the API key (`AuthenticationError`) |
+| 403 | Authenticated but not allowed (admin-only route called by a member), or login to a disabled account |
+| 404 | Record not found (`NotFoundError`) or not visible to the caller |
 | 413 | Request body over `OPEN_NOTEBOOK_MAX_UPLOAD_SIZE_MB` (default 100) |
 | 415 | Unsupported file type (`UnsupportedTypeException`) |
 | 422 | Request validation failed, or a model or provider isn't configured (`ConfigurationError`) |
-| 429 | Provider rate limit (`RateLimitError`) |
+| 429 | Provider rate limit (`RateLimitError`) or too many login attempts |
 | 502 | Provider unreachable or failed (`NetworkError`, `ExternalServiceError`) |
 | 500 | Anything else, including database failures (`DatabaseOperationError`; see [ADR-013](decisions/ADR-013-objectmodel-get-error-contract.md)) |
 
@@ -124,7 +133,7 @@ After upgrading to 1.15 or later, existing stored API keys can be rewritten into
 
 ```bash
 curl -X POST http://localhost:5055/api/credentials/migrate-encryption \
-  -H "Authorization: Bearer $OPEN_NOTEBOOK_PASSWORD"
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 It is idempotent and only rewrites a key it can decrypt. **Back up the database first:** versions before 1.15 can't read the new format. Details: [credentials.md](credentials.md#migration-paths) and [ADR-009](decisions/ADR-009-pbkdf2-credential-encryption.md).

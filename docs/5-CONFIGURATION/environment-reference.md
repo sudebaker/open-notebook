@@ -6,14 +6,12 @@ The complete list of environment variables Open Notebook and its libraries read.
 
 ## How to set a variable
 
-**Docker Compose:** the shipped `docker-compose.yml` reads four variables from a `.env` file next to it: `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `OPEN_NOTEBOOK_PASSWORD`, `SURREAL_USER` and `SURREAL_PASSWORD`. Everything else goes under the `open_notebook` service's `environment:` block. Then run `docker compose up -d`. `docker compose restart` keeps the old environment, so it does not apply changes.
+**Docker Compose:** the shipped `docker-compose.yml` reads three variables from a `.env` file next to it: `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `SURREAL_USER` and `SURREAL_PASSWORD`. Everything else goes under the `open_notebook` service's `environment:` block. Then run `docker compose up -d`. `docker compose restart` keeps the old environment, so it does not apply changes.
 
 ```text
-# .env — these four are the ones the shipped compose file reads.
-# Leave the password empty to leave authentication off.
+# .env — these three are the ones the shipped compose file reads.
 # root:root is the local database default.
 OPEN_NOTEBOOK_ENCRYPTION_KEY=<generated-key>
-OPEN_NOTEBOOK_PASSWORD=
 SURREAL_USER=root
 SURREAL_PASSWORD=root
 ```
@@ -27,7 +25,7 @@ services:
 
 Replace `<generated-key>` with a value you generate yourself, for example with `openssl rand -hex 32` (on Windows, see [Set your encryption key](../1-INSTALLATION/docker-compose.md#step-2-set-your-encryption-key)). Don't reuse an example value.
 
-Editing those four lines in `docker-compose.yml` is a valid alternative. The compose file does not load the rest of `.env` into the container (there is no `env_file:`).
+Editing those three lines in `docker-compose.yml` is a valid alternative. The compose file does not load the rest of `.env` into the container (there is no `env_file:`).
 
 **From source:** put backend variables in `.env` in the project root and restart the API and the worker (`make api`, `make worker-start` both load `.env`). The exception is `OPEN_NOTEBOOK_WORKER_MAX_TASKS`: `make worker-start` reads it from your shell before `.env` is loaded, so `export` it.
 
@@ -52,9 +50,9 @@ Variables read by the frontend (`API_URL`, `INTERNAL_API_URL`, `NEXT_PUBLIC_*`, 
 |----------|---------|---------|-------------|
 | `OPEN_NOTEBOOK_ENCRYPTION_KEY` | none | API + Worker | Secret used to encrypt AI provider keys in the database. Use a unique high-entropy value you generate, for example with `openssl rand -hex 32`; the PBKDF2 stretching can't protect a guessable one. **Required** to save credentials in Manage → Models. If you change or lose it, stored keys can no longer be decrypted. Do not keep the `change-me-to-a-secret-string` value from the shipped compose file. See [Security](security.md#api-key-encryption) |
 | `OPEN_NOTEBOOK_ENCRYPTION_KEY_FILE` | none | API + Worker | Path to a file holding the encryption key (Docker secrets). Checked before `OPEN_NOTEBOOK_ENCRYPTION_KEY` |
-| `OPEN_NOTEBOOK_PASSWORD` | none | API | Password for the UI and the REST API. Unset means authentication is off. See [Security](security.md) |
-| `OPEN_NOTEBOOK_PASSWORD_FILE` | none | API | Path to a file holding the password (Docker secrets). Checked before `OPEN_NOTEBOOK_PASSWORD` |
-| `CORS_ORIGINS` | `*` (localhost and same host only without a password) | API | Comma-separated origins allowed to call the API, e.g. `https://notebook.example.com`. An explicit value, including `*`, replaces the default. While it is unset or blank, the API allows any origin when a password is set (`OPEN_NOTEBOOK_PASSWORD` or `OPEN_NOTEBOOK_PASSWORD_FILE`), and otherwise only localhost origins and pages on the same host name as the API. It logs which default applies. Restart the API after changing it. See [Security](security.md#cors-origins) |
+| `OPEN_NOTEBOOK_ADMIN_USER` | none | API | Username for the first admin, created automatically on a fresh database only when `OPEN_NOTEBOOK_ADMIN_PASSWORD` is also set. 3–64 characters from `a-z`, `0-9`, `.`, `_`, `-`; lowercased. Otherwise use the one-time setup token from the API log. See [Security](security.md#accounts-and-sessions) |
+| `OPEN_NOTEBOOK_ADMIN_PASSWORD` | none | API | Password for the first admin, at least 8 characters. Set both admin variables or neither; an invalid pair falls back to the setup token |
+| `CORS_ORIGINS` | `*` (localhost and same host only) | API | Comma-separated origins allowed to call the API, e.g. `https://notebook.example.com`. An explicit value, including `*`, replaces the default. While it is unset or blank, the API allows only localhost origins and pages on the same host name as the API, regardless of authentication. It logs which default applies. Restart the API after changing it. See [Security](security.md#cors-origins) |
 
 ---
 
@@ -72,7 +70,7 @@ Set all five `SURREAL_*` variables explicitly, as the shipped compose file does.
 | `SURREAL_ADDRESS`, `SURREAL_PORT` | `localhost`, `8000` | API + Worker | Legacy fallback used only when `SURREAL_URL` is unset. `SURREAL_ADDRESS` may already include the port. Prefer `SURREAL_URL` |
 | `SURREAL_PASS` | none | API + Worker | Legacy alias of `SURREAL_PASSWORD` |
 
-With Docker Compose, the shipped compose file reads `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `OPEN_NOTEBOOK_PASSWORD`, `SURREAL_USER` and `SURREAL_PASSWORD` from `.env`, and it passes the database user and password to both the `surrealdb` and `open_notebook` services. Every other variable goes under `environment:`.
+With Docker Compose, the shipped compose file reads `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `SURREAL_USER` and `SURREAL_PASSWORD` from `.env`, and it passes the database user and password to both the `surrealdb` and `open_notebook` services. Every other variable goes under `environment:`.
 
 ---
 
@@ -305,6 +303,6 @@ docker compose exec open_notebook printenv OPEN_NOTEBOOK_WORKER_MAX_TASKS
 docker compose exec open_notebook sh -c 'printenv | cut -d= -f1 | sort'
 ```
 
-Don't print `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `OPEN_NOTEBOOK_PASSWORD` or `SURREAL_PASSWORD` into output you share in an issue or a chat.
+Don't print `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `OPEN_NOTEBOOK_ADMIN_PASSWORD` or `SURREAL_PASSWORD` into output you share in an issue or a chat.
 
 Variable names are case-sensitive. In `docker-compose.yml` list syntax, don't put spaces around `=` and don't quote the value unless the quotes should be part of it.

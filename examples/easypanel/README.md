@@ -18,9 +18,9 @@ The template deploys two services:
 2. Run the EasyPanel templates playground with `npm run dev`.
 3. Create the template from the generated JSON inside an EasyPanel instance.
 
-Set an Open Notebook password in the form before deploying. If it is left blank,
-the template generates one and stores it in the app service environment as
-`OPEN_NOTEBOOK_PASSWORD`.
+Set the admin password in the form before deploying. If it is left blank, the
+template generates one and stores it in the app service environment as
+`OPEN_NOTEBOOK_ADMIN_PASSWORD`; the username is `admin`.
 
-After deployment, open the EasyPanel domain and configure AI providers from
-Open Notebook's Manage > Models page.
+After deployment, open the EasyPanel domain, sign in as `admin`, and configure
+AI providers from Open Notebook's Manage > Models page.

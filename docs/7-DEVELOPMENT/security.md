@@ -142,15 +142,36 @@ Never pass user-provided file paths directly to file reading or content extracti
 
 ### Authentication
 
-Open Notebook currently uses simple password-based middleware (`PasswordAuthMiddleware`). This is suitable for single-user self-hosted deployments but should be hardened for production:
+Open Notebook uses local accounts and server-side sessions ([ADR-015](decisions/ADR-015-multi-user-session-auth.md)). Every data route declares `get_current_user` (`api/auth.py`); only `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/config` and `/health` are public.
 
-- Set `OPEN_NOTEBOOK_PASSWORD` explicitly - there is no hardcoded default password; if it's unset, auth is fully disabled (all requests pass through unchecked)
-- Set a strong encryption key (`OPEN_NOTEBOOK_ENCRYPTION_KEY`). There is no default: credential storage is unavailable until it is set
-- Consider deploying behind a reverse proxy with proper authentication (OAuth, OIDC)
+- **Passwords** are PBKDF2-HMAC-SHA256 with a per-user random salt and 600k iterations (`open_notebook/utils/passwords.py`). Users change their own password after proving the current one; an admin reset revokes the user's sessions.
+- **Session tokens** are 32 random bytes, returned once and sent as `Authorization: Bearer <token>`. The database stores only the SHA-256 digest (`session.token_hash`), so a database leak cannot be replayed. Sessions slide on a 30-day expiry (`last_seen_at` written at most once a minute). Logout and admin revocation delete the row and drop the in-process cache immediately; an isolated process may trust a cached lookup for up to 30 seconds.
+- **Login rate limiting** is an in-memory token bucket per (normalised username, client IP): five attempts, one token refilled every 30 seconds, `429` with `Retry-After` on excess. Successful login clears the bucket. Restarting the API clears the counters, and a multi-process deployment limits per process.
+- **Disabled accounts** fail with the same `401` as an unknown or expired session, so the response does not reveal which condition applied.
+- **First-run setup** is gated by a one-time token printed to the API log while no user exists (or `OPEN_NOTEBOOK_ADMIN_USER` / `OPEN_NOTEBOOK_ADMIN_PASSWORD` for unattended installs), and a `setup_guard:first_admin` transaction makes the first admin unique. Whoever reaches the port first cannot claim the instance.
+- Set a strong encryption key (`OPEN_NOTEBOOK_ENCRYPTION_KEY`). There is no default: credential storage is unavailable until it is set.
+- For external identity, put an authenticating proxy in front; OAuth/OIDC providers can plug into the same session contract later.
+
+### Authorisation
+
+- Every list/get/mutate endpoint filters by the current user's `owner`; the repository helpers take the user id, and no endpoint defaults to "all records".
+- Records the caller cannot see answer `404`, never `403`, so ids are not existence oracles.
+- **Admins manage the platform, not content.** User management and installation infrastructure (credentials, models, settings, transformations, episode/speaker profiles, embedding rebuilds) require the `admin` role. Content endpoints scope by owner for admins exactly as for members; there is no "view as user" path.
+- Jobs carry the submitting `user_id`; job status, cancellation and research-candidate endpoints check it. Rows created before the upgrade have no owner until the first admin setup claims them.
 
 ### CORS
 
-With `CORS_ORIGINS` unset, the default depends on `OPEN_NOTEBOOK_PASSWORD`. Without a password (auth disabled) only localhost origins and origins whose host name equals the request's `Host` are allowed (`SameHostCORSMiddleware` in `api/cors.py`), so pages from other sites can't read an unauthenticated API's answers through the user's browser while the UI keeps working from the LAN or a VPS. Other pages on the same host name (any port) are allowed, and DNS rebinding is not covered. This is not authentication: simple cross-site requests still reach the API ([ADR-014](decisions/ADR-014-same-host-cors-without-password.md)). With a password, the default allows all origins (`allow_origins=["*"]`). `allow_credentials` is `False` for both defaults (avoids Starlette reflecting any Origin alongside credentials) and becomes `True` only once `CORS_ORIGINS` is explicitly scoped to specific origins. An explicit `CORS_ORIGINS`, including `*`, always wins. For production deployments, still restrict `CORS_ORIGINS` to only the frontend URL.
+With `CORS_ORIGINS` unset, only localhost origins and origins whose host name equals the request's `Host` are allowed (`SameHostCORSMiddleware` in `api/cors.py`), regardless of authentication state. This keeps the default UI working from the same machine, the LAN or a VPS while pages from other sites visited in the same browser cannot read the API. Other pages on the same host name (any port) are allowed, and DNS rebinding is not covered. This is not authentication: simple cross-site requests still reach the API ([ADR-015](decisions/ADR-015-multi-user-session-auth.md)). `allow_credentials` is `False` for the default and becomes `True` only once `CORS_ORIGINS` is explicitly scoped to specific origins. An explicit `CORS_ORIGINS`, including `*`, always wins. For production deployments, still restrict `CORS_ORIGINS` to only the frontend URL.
+
+### Upgrading from the shared password
+
+`OPEN_NOTEBOOK_PASSWORD` and `OPEN_NOTEBOOK_PASSWORD_FILE` are removed. This is a breaking change:
+
+1. Back up SurrealDB and `./notebook_data` before upgrading.
+2. Remove the password variables from `.env` and the compose file; the API ignores them.
+3. Start the new version. The API logs the first-run setup token (or creates the admin from `OPEN_NOTEBOOK_ADMIN_USER` / `OPEN_NOTEBOOK_ADMIN_PASSWORD`).
+4. Sign in as the new admin. Existing notebooks, sources, notes, insights, chat sessions, research candidates and podcast episodes are assigned to that admin.
+5. Old password-derived credentials stop working: scripts and API clients must call `POST /api/auth/login` and send the returned session token. Existing browser sessions and tokens are invalid.
 
 ---
 

@@ -38,9 +38,9 @@ The full list, with which providers cover chat, embeddings and speech, is in [AI
 
 ## Before exposing it to a network
 
-The defaults are for a single user on a trusted machine: authentication is off and CORS is open.
+The defaults are built for a trusted local machine: CORS only admits localhost and the API's own host, and every data route needs a signed-in account. Before exposing the instance:
 
-- Set `OPEN_NOTEBOOK_PASSWORD`: [Security](../5-CONFIGURATION/security.md)
+- Create the admin at first start (setup token in the API log, or `OPEN_NOTEBOOK_ADMIN_USER` / `OPEN_NOTEBOOK_ADMIN_PASSWORD`), and keep the account list under **Manage → Users**: [Security](../5-CONFIGURATION/security.md#accounts-and-sessions)
 - Put it behind HTTPS: [Reverse Proxy](../5-CONFIGURATION/reverse-proxy.md)
 - Make sure the browser can reach the API: [Access from another machine](docker-compose.md#access-from-another-machine)
 

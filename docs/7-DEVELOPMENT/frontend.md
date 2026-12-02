@@ -38,7 +38,7 @@ Query keys are hierarchical (`QUERY_KEYS.sources(notebookId)`), but invalidation
 
 ## Auth
 
-The token is validated by an actual API call (`/notebooks`), not JWT decoding, with a 30-second cache in the auth store. The response interceptor clears auth and redirects to `/login` on 401. Logout is client-side only.
+The opaque session token is validated by an actual API call (`/auth/me`), not JWT decoding, with a short cache in the auth store. The response interceptor clears auth and redirects to `/login` on 401. Logout calls `POST /api/auth/logout` to revoke the session server-side, then clears the local store; a page opened before the upgrade signs in again. Admin-only pages check the role for the UI, but every restriction is also enforced by the API.
 
 ## Error handling
 

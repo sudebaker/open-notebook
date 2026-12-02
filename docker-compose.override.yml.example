@@ -11,6 +11,13 @@
 # reach the database from another machine (e.g. Surrealist on your laptop),
 # and put it behind a firewall or an SSH tunnel and set SURREAL_USER /
 # SURREAL_PASSWORD to real credentials first.
+#
+# For host-specific app settings, add them under the open_notebook service,
+# for example the first-run admin:
+#   open_notebook:
+#     environment:
+#       - OPEN_NOTEBOOK_ADMIN_USER=admin
+#       - OPEN_NOTEBOOK_ADMIN_PASSWORD=change-me-to-a-long-password
 
 services:
   surrealdb:

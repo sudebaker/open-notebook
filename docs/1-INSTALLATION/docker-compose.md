@@ -55,10 +55,10 @@ Open Notebook uses this key to encrypt the provider API keys it stores.
 
 ## Step 3: Decide who can reach it
 
-The shipped file publishes ports `8502` (UI) and `5055` (API) on **all network interfaces**, and authentication is off until you set a password. If other people or devices can reach this machine (shared network, server, VPS), do one of these **before starting**:
+The shipped file publishes ports `8502` (UI) and `5055` (API) on **all network interfaces**, and every data route requires a signed-in account. The first account is created with a one-time setup token printed in the API log. If other people or devices can reach this machine (shared network, server, VPS), do one of these **before starting**:
 
-- **Keep it on this machine only:** in `docker-compose.yml`, change the two port lines of the `open_notebook` service to `"127.0.0.1:8502:8502"` and `"127.0.0.1:5055:5055"`.
-- **Require a password:** set `OPEN_NOTEBOOK_PASSWORD` in the same `.env` file, to a different generated value. Adding it on the `open_notebook` service in `docker-compose.yml` is a valid alternative. Leave it unset to leave authentication off.
+- **Keep it on this machine only until setup is done:** in `docker-compose.yml`, change the two port lines of the `open_notebook` service to `"127.0.0.1:8502:8502"` and `"127.0.0.1:5055:5055"`. Finish the setup, then expose the ports if you need remote access.
+- **Pre-create the admin:** set `OPEN_NOTEBOOK_ADMIN_USER` and `OPEN_NOTEBOOK_ADMIN_PASSWORD` under the `open_notebook` service's `environment:` block (both, or neither). The first start creates that account and claims existing content; no setup token is needed.
 
 See [Access from another machine](#access-from-another-machine) if you do want to use it from other devices.
 
@@ -81,9 +81,16 @@ curl http://localhost:5055/health
 # {"status":"healthy"}
 ```
 
-## Step 5: Open the UI and connect a provider
+## Step 5: Create the admin, open the UI and connect a provider
 
-Open **http://localhost:8502**.
+Open **http://localhost:8502**. On a fresh database the setup screen asks for a username, a password and the one-time setup token:
+
+```bash
+docker compose logs open_notebook | grep "FIRST-RUN SETUP REQUIRED"
+# FIRST-RUN SETUP REQUIRED. Enter this one-time setup token in the UI: <token>
+```
+
+If you set `OPEN_NOTEBOOK_ADMIN_USER` / `OPEN_NOTEBOOK_ADMIN_PASSWORD`, the admin already exists and the screen asks you to sign in instead.
 
 Then follow [Connect a provider](../4-AI-PROVIDERS/index.md#connect-a-provider): add a configuration, test it, add models and set the default models. It ends with a test chat. Chat won't work until the default models are set.
 
@@ -99,15 +106,19 @@ docker compose up -d
 
 `up -d` recreates the container when its configuration changed. `docker compose restart` does **not** apply new settings.
 
-The shipped compose file reads four variables from a `.env` file next to it: `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `OPEN_NOTEBOOK_PASSWORD`, `SURREAL_USER` and `SURREAL_PASSWORD`. Editing those lines in `docker-compose.yml` is a valid alternative. For a password in `.env`:
+The shipped compose file reads three variables from a `.env` file next to it: `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `SURREAL_USER` and `SURREAL_PASSWORD`. Editing those lines in `docker-compose.yml` is a valid alternative. Account variables are not read from `.env` by the shipped file; put them under `environment:`:
 
-```text
-OPEN_NOTEBOOK_PASSWORD=<generated-password>
+```yaml
+services:
+  open_notebook:
+    environment:
+      - OPEN_NOTEBOOK_ADMIN_USER=admin
+      - OPEN_NOTEBOOK_ADMIN_PASSWORD=<generated-password>
 ```
 
 A few things to know:
 
-- **`.env` is not loaded into the container.** The shipped compose file has no `env_file:`. It only interpolates the four variables above. Anything else you put in `.env` is ignored; put it in the `environment:` block.
+- **`.env` is not loaded into the container.** The shipped compose file has no `env_file:`. It only interpolates the three variables above. Anything else you put in `.env` is ignored; put it in the `environment:` block.
 - **Database credentials** default to `root:root`, and the database port is only reachable from the same machine. To use other credentials, put `SURREAL_USER=...` and `SURREAL_PASSWORD=...` in a `.env` file before the first start; both services read them. See [`.env.example`](../../.env.example).
 - **Optional extraction engines** (Docling, Crawl4AI) are commented out in the compose file. When enabled they are installed on the next start, which then takes several minutes. See the [Environment Reference](../5-CONFIGURATION/environment-reference.md).
 - **Keep your changes in an override file (optional).** Docker Compose automatically merges a `docker-compose.override.yml` in the same folder. Putting your additions there leaves `docker-compose.yml` untouched, so you can download a newer one later. The variants below use this file.
@@ -184,7 +195,7 @@ By default the browser loads the UI from port `8502` and then calls the API dire
 - make **both** ports `8502` and `5055` reachable, or
 - set `API_URL` to the address you open the UI with (for example `- API_URL=http://192.168.1.50:8502`). The browser then sends API calls through the UI server, and only port `8502` needs to be reachable.
 
-Authentication is off unless you set `OPEN_NOTEBOOK_PASSWORD`, so set it whenever the ports are reachable from other machines (see [Step 3](#step-3-decide-who-can-reach-it)). For HTTPS and domains, see [Reverse Proxy](../5-CONFIGURATION/reverse-proxy.md) and [Security](../5-CONFIGURATION/security.md).
+Authentication is always on: create the admin at first start, either with the setup token or with `OPEN_NOTEBOOK_ADMIN_USER` / `OPEN_NOTEBOOK_ADMIN_PASSWORD` (see [Step 3](#step-3-decide-who-can-reach-it)). For HTTPS and domains, see [Reverse Proxy](../5-CONFIGURATION/reverse-proxy.md) and [Security](../5-CONFIGURATION/security.md).
 
 ---
 

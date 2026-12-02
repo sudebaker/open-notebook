@@ -2,6 +2,8 @@
 
 Open Notebook can be seamlessly integrated into your AI workflows using the **Model Context Protocol (MCP)**, enabling direct access to your notebooks, sources, and chat functionality from AI assistants like Claude Desktop and VS Code extensions.
 
+> **Multi-user note:** the external `open-notebook-mcp` package predates local accounts. It forwards the configured value as a bearer token; use a session token from `POST /api/auth/login`, not a password. Check the package for a dedicated token variable in newer releases.
+
 ## What is MCP?
 
 The [Model Context Protocol](https://modelcontextprotocol.io) is an open standard that allows AI applications to securely connect to external data sources and tools. With the Open Notebook MCP server, you can:
@@ -34,7 +36,7 @@ The [Model Context Protocol](https://modelcontextprotocol.io) is an open standar
          "args": ["open-notebook-mcp"],
          "env": {
            "OPEN_NOTEBOOK_URL": "http://localhost:5055",
-           "OPEN_NOTEBOOK_PASSWORD": "your_password_here"
+           "OPEN_NOTEBOOK_PASSWORD": "your_session_token_here"
          }
        }
      }
@@ -51,7 +53,7 @@ The [Model Context Protocol](https://modelcontextprotocol.io) is an open standar
          "args": ["open-notebook-mcp"],
          "env": {
            "OPEN_NOTEBOOK_URL": "http://localhost:5055",
-           "OPEN_NOTEBOOK_PASSWORD": "your_password_here"
+           "OPEN_NOTEBOOK_PASSWORD": "your_session_token_here"
          }
        }
      }
@@ -72,7 +74,7 @@ Add to your VS Code settings or `.vscode/mcp.json`:
       "args": ["open-notebook-mcp"],
       "env": {
         "OPEN_NOTEBOOK_URL": "http://localhost:5055",
-        "OPEN_NOTEBOOK_PASSWORD": "your_password_here"
+        "OPEN_NOTEBOOK_PASSWORD": "your_session_token_here"
       }
     }
   }
@@ -82,7 +84,7 @@ Add to your VS Code settings or `.vscode/mcp.json`:
 ## Configuration
 
 - **OPEN_NOTEBOOK_URL**: URL to your Open Notebook API (default: `http://localhost:5055`)
-- **OPEN_NOTEBOOK_PASSWORD**: Optional - only needed if you've enabled password protection
+- **OPEN_NOTEBOOK_PASSWORD**: The third-party server's bearer value. With multi-user it must be a session token from `POST /api/auth/login`, not a password. The variable name is the package's, not Open Notebook's
 
 ### For Remote Servers
 
@@ -180,7 +182,7 @@ The Open Notebook MCP server is published to the official MCP Registry:
 ### Connection Errors
 
 1. Verify the `OPEN_NOTEBOOK_URL` is correct and accessible
-2. If using password protection, ensure `OPEN_NOTEBOOK_PASSWORD` is set correctly
+2. Ensure the configured bearer value is a current session token; sessions expire after 30 days and are revoked on logout
 3. For remote servers, make sure port 5055 is accessible from your machine
 4. Check firewall settings if connecting to a remote server
 

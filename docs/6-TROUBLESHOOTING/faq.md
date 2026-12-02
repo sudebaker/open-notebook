@@ -83,11 +83,11 @@ Deletion is permanent ("This action cannot be undone."). The notebook's notes ar
 
 ### Can I use the API directly?
 
-Yes. Interactive documentation is at `http://localhost:5055/docs`. When a password is set, send it as `Authorization: Bearer <password>`. See [Security → API client examples](../5-CONFIGURATION/security.md#api-client-examples) and the [API Reference](../7-DEVELOPMENT/api-reference.md).
+Yes. Interactive documentation is at `http://localhost:5055/docs`. Log in with `POST /api/auth/login` and send the returned session token as `Authorization: Bearer <token>`. See [Security → API client examples](../5-CONFIGURATION/security.md#api-client-examples) and the [API Reference](../7-DEVELOPMENT/api-reference.md).
 
 ### Is it ready for an internet-facing deployment?
 
-It can run on a server, but its built-in protection is basic: one shared password, no user accounts, no rate limiting, and CORS open to all origins by default. Put it behind HTTPS, set a password, restrict `CORS_ORIGINS`, and keep the database private. See [Security](../5-CONFIGURATION/security.md) and [Reverse Proxy](../5-CONFIGURATION/reverse-proxy.md).
+It can run on a server. It has local accounts with per-user private content, a rate-limited login and a same-host CORS default, but no audit log or global API rate limit. Put it behind HTTPS, create the admin before exposing it, restrict `CORS_ORIGINS`, and keep the database private. See [Security](../5-CONFIGURATION/security.md) and [Reverse Proxy](../5-CONFIGURATION/reverse-proxy.md).
 
 ### How do I change a setting?
 

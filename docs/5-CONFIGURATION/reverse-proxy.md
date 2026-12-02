@@ -87,7 +87,8 @@ services:
     environment:
       - API_URL=https://notebook.example.com
       - OPEN_NOTEBOOK_ENCRYPTION_KEY=<generated-key>
-      - OPEN_NOTEBOOK_PASSWORD=<generated-password>
+      - OPEN_NOTEBOOK_ADMIN_USER=admin
+      - OPEN_NOTEBOOK_ADMIN_PASSWORD=<generated-password>
       # plus the SURREAL_* variables from the shipped file
     ports:
       - "127.0.0.1:8502:8502"   # local access only; nginx uses the compose network
@@ -207,7 +208,7 @@ sudo ufw allow from 192.168.1.0/24 to any port 8502 proto tcp
 sudo ufw allow from 192.168.1.0/24 to any port 5055 proto tcp
 ```
 
-Without a reverse proxy, traffic is plain HTTP, including the password header. Only do this on a network you trust, set `OPEN_NOTEBOOK_PASSWORD`, and never open these ports to the internet. Docker publishes ports through its own iptables rules, which can bypass UFW; to keep a port private, bind it to `127.0.0.1` in `docker-compose.yml` instead.
+Without a reverse proxy, traffic is plain HTTP, including the session token. Only do this on a network you trust, complete the first-run admin setup before opening the ports, and never expose these ports to the internet. Docker publishes ports through its own iptables rules, which can bypass UFW; to keep a port private, bind it to `127.0.0.1` in `docker-compose.yml` instead.
 
 If you changed the host side of the API port mapping (for example `"5056:5055"`), auto-detection still assumes 5055: set `API_URL=http://<server-ip>:5056`.
 
@@ -264,7 +265,7 @@ The UI loaded but its first API call failed. The overlay's **Show Technical Deta
 
 - Attempted URL ends in `:5055` behind a proxy → `API_URL` isn't set (or the container wasn't recreated after setting it). Check with `docker compose exec open_notebook printenv API_URL`, then `docker compose up -d`.
 - Attempted URL is `http://...` on an HTTPS page → the browser blocks it as mixed content. Set `API_URL` with `https://`, or make sure the proxy sends `X-Forwarded-Proto`.
-- Attempted URL looks right → test it: `curl https://notebook.example.com/api/config`. A healthy instance answers without a password:
+- Attempted URL looks right → test it: `curl https://notebook.example.com/api/config`. A healthy instance answers without authentication:
 
 ```json
 {"version": "1.15.0", "latestVersion": "1.15.0", "hasUpdate": false, "dbStatus": "online"}
@@ -287,9 +288,9 @@ The proxy and API are fine; the API can't reach SurrealDB. See [Connection Issue
 - You set `CORS_ORIGINS` → the origin in your address bar must be in it, exactly (scheme, host and port).
 - `API_URL` points at a different origin than the page (another port or subdomain) and the request fails for another reason (502, timeout) → the error page from the proxy has no CORS headers. Fix the underlying error.
 
-### `{"detail": "Missing authorization header"}`
+### `{"detail": "Not authenticated"}`
 
-`OPEN_NOTEBOOK_PASSWORD` is set and the request had no `Authorization: Bearer <password>` header. Expected when you open an API URL such as `/api/notebooks` in the browser. Log in through the UI, or send the header from scripts. (`/api/config` and `/health` never require it.)
+The request had no `Authorization: Bearer <session-token>` header. Expected when you open an API URL such as `/api/notebooks` in the browser without signing in. Log in through the UI, or call `POST /api/auth/login` and send the returned token from scripts. (`/api/config` and `/health` never require it.)
 
 ### Browser console logs
 
@@ -303,7 +304,7 @@ The `[Config]` messages in the browser console only appear in development builds
 2. `API_URL` set to the public URL (no `/api`), applied with `docker compose up -d`.
 3. Proxy timeouts of at least 600 seconds.
 4. Proxy body limit matching `OPEN_NOTEBOOK_MAX_UPLOAD_SIZE_MB`.
-5. `OPEN_NOTEBOOK_PASSWORD` set, and `CORS_ORIGINS` set to your domain.
+5. The admin account created, and `CORS_ORIGINS` set to your domain.
 6. Secrets kept out of version control: put them in an untracked `docker-compose.override.yml` (see `docker-compose.override.yml.example`) or an uncommitted `env_file:`.
 
 ---

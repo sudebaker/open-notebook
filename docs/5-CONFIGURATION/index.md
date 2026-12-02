@@ -11,7 +11,7 @@ Open Notebook is configured in two places:
 
 ### Docker Compose
 
-The shipped `docker-compose.yml` reads four variables from a `.env` file next to it: `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `OPEN_NOTEBOOK_PASSWORD`, `SURREAL_USER` and `SURREAL_PASSWORD`. Everything else goes under the `open_notebook` service's `environment:` block. Then run:
+The shipped `docker-compose.yml` reads three variables from a `.env` file next to it: `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `SURREAL_USER` and `SURREAL_PASSWORD`. Everything else goes under the `open_notebook` service's `environment:` block. Then run:
 
 ```bash
 docker compose up -d
@@ -20,7 +20,7 @@ docker compose up -d
 `docker compose restart` keeps the old environment, so it does not apply changes.
 
 ```text
-# .env — these four are the ones the shipped compose file reads
+# .env — these three are the ones the shipped compose file reads
 OPEN_NOTEBOOK_ENCRYPTION_KEY=<generated-key>
 ```
 
@@ -33,7 +33,7 @@ services:
 
 Replace `<generated-key>` with a value you generate yourself, for example with `openssl rand -hex 32` (on Windows, see [Set your encryption key](../1-INSTALLATION/docker-compose.md#step-2-set-your-encryption-key)). Don't reuse an example value.
 
-Editing those four lines in `docker-compose.yml` is a valid alternative. The compose file does not load the rest of `.env` into the container (there is no `env_file:`).
+Editing those three lines in `docker-compose.yml` is a valid alternative. The compose file does not load the rest of `.env` into the container (there is no `env_file:`).
 
 ### From source
 
@@ -75,9 +75,9 @@ Details for each provider: [AI Providers](ai-providers.md). Local options: [Olla
 
 The browser finds the API automatically at `<the host you opened>:5055`. Set `API_URL` only when that's wrong: behind a reverse proxy (`API_URL=https://notebook.example.com`) or when the API is published on another port. See [Reverse Proxy](reverse-proxy.md#how-the-browser-finds-the-api).
 
-### Password
+### Accounts
 
-Set `OPEN_NOTEBOOK_PASSWORD` for anything reachable beyond your own machine. With the shipped compose file, put it in `.env`. Without it, authentication is off. See [Security](security.md).
+The shared password is gone; every installation has local accounts. On first start the API logs a one-time setup token — enter it in the UI to create the admin. Unattended installs can pre-create the admin with `OPEN_NOTEBOOK_ADMIN_USER` and `OPEN_NOTEBOOK_ADMIN_PASSWORD` under the `open_notebook` service's `environment:` block. Members sign in with their own username and password; an admin can create, disable, reset and revoke accounts under **Manage → Users**, but cannot read their content. See [Security](security.md#accounts-and-sessions).
 
 ---
 
@@ -93,7 +93,7 @@ Set `OPEN_NOTEBOOK_PASSWORD` for anything reachable beyond your own machine. Wit
 | [Local speech (Speaches)](local-tts.md) | Local text-to-speech and speech-to-text |
 | [Local speech-to-text](local-stt.md) | Whisper model choice and long audio |
 | [Database](database.md) | SurrealDB connection settings |
-| [Security](security.md) | Password, credential encryption, CORS, hardening |
+| [Security](security.md) | Accounts and sessions, credential encryption, CORS, hardening |
 | [Reverse Proxy](reverse-proxy.md) | nginx, Caddy, Traefik, custom domains, HTTPS |
 | [Advanced](advanced.md) | Concurrency, timeouts, ports, logging, backups |
 | [MCP Integration](mcp-integration.md) | Using Open Notebook from MCP clients |
@@ -104,7 +104,7 @@ Set `OPEN_NOTEBOOK_PASSWORD` for anything reachable beyond your own machine. Wit
 
 | Mistake | Symptom | Fix |
 |---------|---------|-----|
-| Other variable added to `.env` only (Docker) | Setting has no effect | Put it under `open_notebook` → `environment:`. The compose file only reads `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `OPEN_NOTEBOOK_PASSWORD`, `SURREAL_USER` and `SURREAL_PASSWORD` from `.env` |
+| Other variable added to `.env` only (Docker) | Setting has no effect | Put it under `open_notebook` → `environment:`. The compose file only reads `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `SURREAL_USER` and `SURREAL_PASSWORD` from `.env` |
 | `docker compose restart` after editing | Old values still used | `docker compose up -d` |
 | No encryption key | "Encryption key not configured" in **Manage → Models** | Set `OPEN_NOTEBOOK_ENCRYPTION_KEY` |
 | Encryption key changed | "Decryption Error" on saved credentials | Restore the old key, or delete and re-create the credentials |

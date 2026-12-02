@@ -35,6 +35,11 @@ services:
       # can still decrypt credentials. Replace it before saving provider keys.
       - OPEN_NOTEBOOK_ENCRYPTION_KEY=${OPEN_NOTEBOOK_ENCRYPTION_KEY:-change-me-to-a-secret-string}
 
+      # OPTIONAL: create the first admin unattended. Set both or neither; leave
+      # them unset and the API logs a one-time setup token on first start.
+      # - OPEN_NOTEBOOK_ADMIN_USER=admin
+      # - OPEN_NOTEBOOK_ADMIN_PASSWORD=change-me-to-a-long-password
+
       # Database connection. SURREAL_USER / SURREAL_PASSWORD default to root:root
       # for local use; override them in a .env file before exposing the instance
       # (the same values configure the surrealdb service above).

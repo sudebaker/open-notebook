@@ -25,7 +25,7 @@ FastAPI API ─────── :5055 (`api/main.py`)          Background work
 SurrealDB ───────── :8000 ◄───────────────────────────────┘
 ```
 
-- **Frontend** (`frontend/`): Next.js 16 App Router, React 19, TypeScript, TanStack Query, Zustand, Tailwind 4, i18next. It talks only to the API.
+- **Frontend** (`frontend/`): Next.js 16 App Router, React 19, TypeScript, TanStack Query, Zustand, Tailwind 4, i18next. It talks only to the API. A fresh install shows the setup screen (one-time token from the API log); afterwards a username/password login stores the opaque session token under `auth-storage` and sends it as a Bearer header. Members see an explanatory card on admin-only pages, and the API enforces the role regardless.
 - **API** (`api/`): FastAPI. On startup it waits for SurrealDB and runs pending migrations. It serves CRUD, chat and Ask synchronously (chat and Ask call LangGraph directly) and hands long-running work to the worker.
 - **Worker** (`commands/`): [surreal-commands](https://github.com/lfnovo/surreal-commands) reads jobs from SurrealDB and runs the functions registered with `@command`. Without it, source processing, embeddings and podcasts never run ([ADR-004](decisions/ADR-004-background-workers.md)).
 - **SurrealDB** (v2): documents, graph edges, full-text (BM25) and vector search in one database ([ADR-001](decisions/ADR-001-surrealdb.md)).
@@ -37,7 +37,7 @@ The Docker image runs the API, worker and frontend under supervisord (`superviso
 
 | Path | What lives there |
 |---|---|
-| `api/main.py` | App setup: middleware (password auth, body-size limit, CORS), exception handlers, router registration (`prefix="/api"`), startup migrations |
+| `api/main.py` | App setup: middleware (CORS, body-size limit), exception handlers, router registration (`prefix="/api"`, most routers behind `get_current_user`), startup migrations and first-run setup |
 | `api/routers/` | One module per resource (22 of them, plus the `_chat_shared.py` helper). Most call domain models and `repo_*` functions directly |
 | `api/*_service.py` | Shared or orchestration logic: `command_service.py` (job submission), `credentials_service.py` (credential lifecycle, discovery), `podcast_service.py` |
 | `api/models.py` | Pydantic request and response schemas |
@@ -56,6 +56,8 @@ Defined by the migrations in `open_notebook/database/migrations/` (read them for
 
 | Table | Holds |
 |---|---|
+| `user` | Local account: unique case-insensitive `username`, `password_hash`, `role` (`admin` \| `member`), `status` (`active` \| `disabled`) |
+| `session` | Server-side session: SHA-256 digest of the bearer token, `user`, `expires_at`, `last_seen_at`, `user_agent`. The raw token is never stored |
 | `notebook` | Name, description, `archived` flag (a filter, not a soft delete; deleting removes the record) |
 | `source` | `title`, `full_text`, `asset` (file path or URL), `topics`, `command` (the processing job) |
 | `source_embedding` | One chunk of a source: `source`, `order`, `content`, `embedding` |
@@ -67,6 +69,8 @@ Defined by the migrations in `open_notebook/database/migrations/` (read them for
 | `credential` | Provider credentials, API key encrypted ([credentials.md](credentials.md)) |
 | `episode_profile`, `speaker_profile`, `episode` | Podcast configuration and generated episodes ([podcasts.md](podcasts.md)) |
 | `open_notebook:*` records | Singletons: `default_models`, `default_prompts`, `content_settings` (plus legacy `provider_configs`, kept only for migration) |
+
+User-authored content carries an optional `owner` (`option<record<user>>`): `notebook`, `source`, `note`, `source_insight`, `chat_session`, `research_candidate` and podcast `episode` (migration 32). Existing rows are claimed by the first admin during first-run setup, not by the migration. Global, admin-managed records (models, credentials, transformations, episode/speaker profiles, settings) stay ownerless. Accounts and sessions are migration 31; a `setup_guard:first_admin` record makes the first-admin creation a one-time, database-wide transaction even under concurrent setup.
 
 Relationships are graph edges, not foreign keys:
 
@@ -107,4 +111,4 @@ Example: `POST /api/sources` with `async_processing=true` (what the UI sends) sa
 
 ## Request path in the API
 
-`CORSMiddleware` → `MaxBodySizeMiddleware` (rejects bodies over `OPEN_NOTEBOOK_MAX_UPLOAD_SIZE_MB` with 413) → `PasswordAuthMiddleware` (Bearer password, if one is set) → router. Typed exceptions from anywhere below map to status codes in `api/main.py`; see [api-reference.md](api-reference.md#errors).
+`SameHostCORSMiddleware` → `MaxBodySizeMiddleware` (rejects bodies over `OPEN_NOTEBOOK_MAX_UPLOAD_SIZE_MB` with 413) → router. Every router except `auth` (`/api/auth/status`, `/setup`, `/login`) and `config` declares `get_current_user`, which resolves the bearer session (`api/auth.py`); infrastructure writes additionally declare `require_admin`. Typed exceptions from anywhere below map to status codes in `api/main.py`; see [api-reference.md](api-reference.md#errors).
