@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 from surreal_commands import get_command_status
 
+from api.auth import get_current_user, require_admin
 from api.command_service import CommandService
 from api.models import (
     RebuildProgress,
@@ -10,14 +11,19 @@ from api.models import (
     RebuildStats,
     RebuildStatusResponse,
 )
+from api.ownership import assert_job_access
 from open_notebook.database.repository import repo_query
+from open_notebook.domain.user import User
 from open_notebook.exceptions import OpenNotebookError
 
 router = APIRouter()
 
 
 @router.post("/rebuild", response_model=RebuildResponse)
-async def start_rebuild(request: RebuildRequest):
+async def start_rebuild(
+    request: RebuildRequest,
+    current_user: User = Depends(require_admin),
+):
     """
     Start a background job to rebuild embeddings.
 
@@ -102,6 +108,10 @@ async def start_rebuild(request: RebuildRequest):
                 "include_sources": request.include_sources,
                 "include_notes": request.include_notes,
                 "include_insights": request.include_insights,
+                # The job re-embeds global content, so only an administrator
+                # can trigger it; the owner is recorded so the job and its
+                # child embed jobs remain scoped.
+                "user_id": current_user.id,
             },
         )
 
@@ -126,7 +136,10 @@ async def start_rebuild(request: RebuildRequest):
 
 
 @router.get("/rebuild/{command_id}/status", response_model=RebuildStatusResponse)
-async def get_rebuild_status(command_id: str):
+async def get_rebuild_status(
+    command_id: str,
+    current_user: User = Depends(get_current_user),
+):
     """
     Get the status of a rebuild operation.
 
@@ -137,6 +150,9 @@ async def get_rebuild_status(command_id: str):
     - **timestamps**: started_at, completed_at
     """
     try:
+        # Gate the status payload before reading it: legacy ownerless rebuild
+        # jobs remain admin-only, like every other job surface.
+        await assert_job_access(command_id, current_user)
         # Get command status from surreal_commands
         status = await get_command_status(command_id)
 

@@ -42,13 +42,17 @@ def _session(**overrides):
         created="2026-01-01T00:00:00",
         updated="2026-01-02T00:00:00",
         model_override=None,
+        # conftest's authenticate_default_user overrides get_current_user with
+        # default_user, whose id is "user:test". The ownership helper requires
+        # the session to belong to the caller.
+        owner="user:test",
     )
     defaults.update(overrides)
     return SimpleNamespace(**defaults)
 
 
 def _source(**overrides):
-    defaults = dict(id="source:xyz", title="My Source")
+    defaults = dict(id="source:xyz", title="My Source", owner="user:test")
     defaults.update(overrides)
     return SimpleNamespace(**defaults)
 

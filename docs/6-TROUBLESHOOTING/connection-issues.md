@@ -98,7 +98,7 @@ See [Reverse Proxy → Troubleshooting](../5-CONFIGURATION/reverse-proxy.md#trou
 
 ## CORS errors in the browser console
 
-`Cross-Origin Request Blocked` or `has been blocked by CORS policy`. With default settings the API accepts every origin, so on a default install a CORS error almost always hides another problem:
+`Cross-Origin Request Blocked` or `has been blocked by CORS policy`. With default settings the API admits only localhost origins and pages on the same host it was reached at, so a CORS error on a default install usually hides another problem or means the UI and API are on different host names:
 
 - **Status 413:** an upload hit a size limit in your reverse proxy ([Upload size](../5-CONFIGURATION/reverse-proxy.md#upload-size-413-errors)).
 - **502/504 or no status:** the proxy returned its own error page, which has no CORS headers. Fix the underlying error.
@@ -108,10 +108,12 @@ See [Reverse Proxy → Troubleshooting](../5-CONFIGURATION/reverse-proxy.md#trou
 
 ## Login problems
 
-- **"Invalid password"**: the password doesn't match `OPEN_NOTEBOOK_PASSWORD`. If you just changed it in `.env` or `docker-compose.yml`, apply it with `docker compose up -d`.
-- **Logged out, or "Unauthorized access, please check your password"** after changing the password: the browser still holds the old one. Sign out and log in again.
+- **"Invalid username or password"**: the credentials are wrong, or the username does not exist; the API deliberately gives the same message for both. An admin can reset the password under **Manage → Users**.
+- **"Account is disabled"**: an admin disabled the account; ask them to re-enable it.
+- **"Too many login attempts"**: the login rate limit is active for this username and address. Wait for the `Retry-After` seconds, then try again.
+- **Logged out unexpectedly**: sessions expire after 30 days of inactivity, an admin can revoke them, and an upgraded install invalidates every old password-derived credential. Sign in again with your account.
 
-See [Security](../5-CONFIGURATION/security.md#password-protection).
+See [Security → Accounts and Sessions](../5-CONFIGURATION/security.md#accounts-and-sessions).
 
 ---
 

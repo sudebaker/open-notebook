@@ -9,8 +9,8 @@ allow_credentials is now keyed on the parsed origins list: False whenever it
 contains "*" (whether from the unset default or an explicit CORS_ORIGINS=*),
 True once an operator scopes CORS_ORIGINS to specific origins.
 
-Without OPEN_NOTEBOOK_PASSWORD and with CORS_ORIGINS unset, the default only
-admits localhost origins and origins on the host the API was reached at.
+With CORS_ORIGINS unset, the default only admits localhost origins and
+origins on the host the API was reached at, whether or not a session is used.
 """
 
 from typing import cast
@@ -23,11 +23,11 @@ from api import main as api_main
 from api.cors import SameHostCORSMiddleware, origin_matches_host
 
 
-class TestRealAppWithoutPasswordIsSameHostOnly:
-    """The test environment sets no password and no CORS_ORIGINS, matching
-    the shipped default - this validates the actual registered app, not a
-    simulation. Without a password the default only admits localhost origins
-    and origins on the host the API was reached at."""
+class TestRealAppWithoutCorsOriginsIsSameHostOnly:
+    """The test environment sets no CORS_ORIGINS, matching the shipped
+    default - this validates the actual registered app, not a simulation.
+    The default only admits localhost origins and origins on the host the API
+    was reached at."""
 
     def test_default_test_environment_is_same_host_only(self):
         assert api_main.CORS_SAME_HOST_ONLY is True
@@ -181,24 +181,16 @@ class TestSameHostPolicySelection:
     the same predicate used there."""
 
     def test_blank_cors_origins_counts_as_unset(self):
-        assert api_main._uses_same_host_cors("  ", password_set=False) is True
+        assert api_main._uses_same_host_cors("  ") is True
 
-    def test_no_password_and_no_cors_origins_is_same_host_only(self):
-        assert api_main._uses_same_host_cors(None, password_set=False) is True
+    def test_unset_cors_origins_is_same_host_only(self):
+        assert api_main._uses_same_host_cors(None) is True
 
-    def test_password_keeps_the_wildcard_default(self):
-        assert api_main._uses_same_host_cors(None, password_set=True) is False
+    def test_explicit_cors_origins_are_kept(self):
+        assert api_main._uses_same_host_cors("http://192.168.1.10:8502") is False
 
-    def test_explicit_cors_origins_are_kept_without_password(self):
-        assert (
-            api_main._uses_same_host_cors(
-                "http://192.168.1.10:8502", password_set=False
-            )
-            is False
-        )
-
-    def test_explicit_wildcard_is_kept_without_password(self):
-        assert api_main._uses_same_host_cors("*", password_set=False) is False
+    def test_explicit_wildcard_is_kept(self):
+        assert api_main._uses_same_host_cors("*") is False
 
 
 class TestExplicitWildcardAlsoDisablesCredentials:

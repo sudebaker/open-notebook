@@ -140,12 +140,22 @@ async def test_submit_command_job_submits_clean_args():
     submit.assert_called_once_with("open_notebook", "process_source", args)
 
 
-def test_async_embed_with_nul_byte_returns_400_and_submits_nothing(client):
+def test_async_embed_with_nul_byte_returns_400_and_submits_nothing(
+    client, default_user
+):
     # Other callers of submit_command_job get the same guard; the typed error
     # must reach the global handler, not the router's catch-all 500.
     submit = MagicMock(return_value="command:abc")
 
     with (
+        # Stub the ownership lookup so this test keeps exercising the NUL
+        # guard in submit_command_job rather than the (well-formed) record.
+        patch(
+            "api.routers.embedding.Source.get",
+            AsyncMock(
+                return_value=Source(id="source:x", title="x", owner=default_user.id)
+            ),
+        ),
         patch("api.command_service.submit_command", submit),
         patch(
             "open_notebook.ai.models.model_manager.get_embedding_model",

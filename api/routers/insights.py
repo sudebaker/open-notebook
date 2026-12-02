@@ -1,11 +1,13 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 
+from api.auth import get_current_user
 from api.models import NoteResponse, SaveAsNoteRequest, SourceInsightResponse
-from open_notebook.domain.notebook import SourceInsight
+from api.ownership import get_owned_or_404
+from open_notebook.domain.notebook import Notebook, SourceInsight
+from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     InvalidInputError,
-    NotFoundError,
     OpenNotebookError,
 )
 
@@ -13,12 +15,10 @@ router = APIRouter()
 
 
 @router.get("/insights/{insight_id}", response_model=SourceInsightResponse)
-async def get_insight(insight_id: str):
-    """Get a specific insight by ID."""
+async def get_insight(insight_id: str, current_user: User = Depends(get_current_user)):
+    """Get a specific insight if the caller owns it."""
     try:
-        insight = await SourceInsight.get(insight_id)
-        if not insight:
-            raise HTTPException(status_code=404, detail="Insight not found")
+        insight = await get_owned_or_404(SourceInsight, insight_id, current_user)
 
         # Get source ID from the insight relationship
         source = await insight.get_source()
@@ -41,12 +41,12 @@ async def get_insight(insight_id: str):
 
 
 @router.delete("/insights/{insight_id}")
-async def delete_insight(insight_id: str):
-    """Delete a specific insight."""
+async def delete_insight(
+    insight_id: str, current_user: User = Depends(get_current_user)
+):
+    """Delete a specific insight owned by the caller."""
     try:
-        insight = await SourceInsight.get(insight_id)
-        if not insight:
-            raise HTTPException(status_code=404, detail="Insight not found")
+        insight = await get_owned_or_404(SourceInsight, insight_id, current_user)
 
         await insight.delete()
 
@@ -61,12 +61,19 @@ async def delete_insight(insight_id: str):
 
 
 @router.post("/insights/{insight_id}/save-as-note", response_model=NoteResponse)
-async def save_insight_as_note(insight_id: str, request: SaveAsNoteRequest):
-    """Convert an insight to a note."""
+async def save_insight_as_note(
+    insight_id: str,
+    request: SaveAsNoteRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Convert an insight the caller owns into a note they own as well."""
     try:
-        insight = await SourceInsight.get(insight_id)
-        if not insight:
-            raise HTTPException(status_code=404, detail="Insight not found")
+        insight = await get_owned_or_404(SourceInsight, insight_id, current_user)
+
+        # A notebook the caller cannot see is a 404, exactly like a missing one;
+        # the note is also never linked into another account's notebook.
+        if request.notebook_id:
+            await get_owned_or_404(Notebook, request.notebook_id, current_user)
 
         # Use the existing save_as_note method from the domain model
         note = await insight.save_as_note(request.notebook_id)
@@ -81,8 +88,6 @@ async def save_insight_as_note(insight_id: str, request: SaveAsNoteRequest):
         )
     except HTTPException:
         raise
-    except NotFoundError:
-        raise HTTPException(status_code=404, detail="Notebook not found")
     except InvalidInputError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except OpenNotebookError:

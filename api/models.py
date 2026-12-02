@@ -1,6 +1,75 @@
-from typing import Any, Dict, List, Literal, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+if TYPE_CHECKING:
+    from open_notebook.domain.user import User
+
+
+# Auth models
+class UserResponse(BaseModel):
+    id: str
+    username: str
+    role: Literal["admin", "member"]
+    status: Literal["active", "disabled"]
+    created: Optional[str] = None
+
+
+def user_response(user: "User") -> UserResponse:
+    """Convert a domain :class:`User` into its public API representation.
+
+    Shared by the setup flow and the upcoming ``/auth/me`` endpoint so the
+    response shape cannot drift between them.
+    """
+    return UserResponse(
+        id=user.id or "",
+        username=user.username,
+        role=user.role,
+        status=user.status,
+        created=user.created.isoformat() if user.created else None,
+    )
+
+
+class SetupRequest(BaseModel):
+    token: str = Field(..., description="One-time setup token from the API log")
+    username: str = Field(..., description="Username for the first admin account")
+    password: str = Field(..., description="Password for the first admin account")
+
+
+class AuthResponse(BaseModel):
+    token: str = Field(..., description="Bearer session token")
+    user: UserResponse
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., description="Account username")
+    password: str = Field(..., description="Account password")
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(..., description="Current account password")
+    new_password: str = Field(..., description="Replacement password")
+
+
+class UserCreate(BaseModel):
+    username: str = Field(..., description="Account username")
+    password: str = Field(..., description="Initial account password")
+    role: Literal["admin", "member"] = Field(
+        "member", description="Account role (admin or member)"
+    )
+
+
+class UserUpdate(BaseModel):
+    role: Optional[Literal["admin", "member"]] = Field(
+        None, description="New account role"
+    )
+    status: Optional[Literal["active", "disabled"]] = Field(
+        None, description="New account status"
+    )
+
+
+class AdminPasswordResetRequest(BaseModel):
+    new_password: str = Field(..., description="Replacement password")
 
 
 # Notebook models
@@ -41,7 +110,8 @@ class NotebookScopeMixin(BaseModel):
 
     Both `notebook_id` (single, the shape #574 proposed and existing clients
     already send) and `notebook_ids` (several) are accepted; `scope_notebook_ids`
-    merges them. An empty scope means the whole knowledge base.
+    merges them. An empty scope resolves to the caller's own notebooks at the
+    API layer, never to the whole knowledge base.
     """
 
     notebook_id: Optional[str] = Field(
@@ -50,7 +120,10 @@ class NotebookScopeMixin(BaseModel):
     notebook_ids: Optional[List[str]] = Field(
         None,
         max_length=50,
-        description="Restrict results to these notebooks (omit or empty for all)",
+        description=(
+            "Restrict results to these notebooks (empty or omitted means the "
+            "caller's notebooks)"
+        ),
     )
 
     @property

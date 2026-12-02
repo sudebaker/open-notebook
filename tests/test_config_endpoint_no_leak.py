@@ -1,7 +1,6 @@
 """
-Regression test for GET /api/config (api/routers/config.py) - an
-unauthenticated endpoint (listed in PasswordAuthMiddleware's
-excluded_paths).
+Regression test for GET /api/config (api/routers/config.py) - a public
+endpoint (its router is included without the get_current_user dependency).
 
 An earlier audit flagged check_database_health() as leaking raw exception
 text to unauthenticated callers. Reading the current code: the exception
@@ -68,9 +67,9 @@ class TestConfigEndpointDoesNotLeakDbErrors:
         assert response.status_code == 200
         assert response.json()["dbStatus"] == "online"
 
-    def test_config_endpoint_is_unauthenticated(self, client):
+    def test_config_endpoint_is_unauthenticated(self, client, no_auth_override):
         """Sanity check that this endpoint really is reachable without a
-        password - the scenario the finding's "unauthenticated" framing
+        session - the scenario the finding's "unauthenticated" framing
         depends on."""
         response = client.get("/api/config")
-        assert response.status_code != 401
+        assert response.status_code == 200

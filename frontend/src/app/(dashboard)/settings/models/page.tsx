@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react'
 import { AppShell } from '@/components/layout/AppShell'
+import { AdminOnly } from '@/components/auth/AdminOnly'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { Key, ShieldAlert, AlertCircle } from 'lucide-react'
@@ -83,111 +84,115 @@ export default function ApiKeysPage() {
   if (isLoading) {
     return (
       <AppShell>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <LoadingSpinner size="lg" />
-        </div>
+        <AdminOnly>
+          <div className="flex items-center justify-center min-h-[60vh]">
+            <LoadingSpinner size="lg" />
+          </div>
+        </AdminOnly>
       </AppShell>
     )
   }
 
   return (
     <AppShell>
-      <div className="flex-1 overflow-y-auto">
-        <div className="p-6 space-y-6">
-          {/* Header */}
-          <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight flex items-center gap-2">
-              <Key className="h-5 w-5 text-muted-foreground" />
-              {t('apiKeys.title')}
-            </h1>
-            <p className="text-muted-foreground mt-1">{t('apiKeys.description')}</p>
-          </div>
-
-          {/* Encryption warning */}
-          {!encryptionReady && (
-            <Alert className="border-destructive/30 bg-destructive-tint">
-              <ShieldAlert className="h-4 w-4 text-destructive" />
-              <AlertTitle className="text-destructive">{t('apiKeys.encryptionRequired')}</AlertTitle>
-              <AlertDescription className="text-destructive">
-                <code className="text-xs bg-destructive-tint px-1 py-0.5 rounded">
-                  {t('apiKeys.encryptionRequiredDescription')}
-                </code>
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {credentialStatus?.encryption_key_is_default && !defaultKeyWarning.dismissed && (
-            <Alert className="border-warn/30 bg-warn-tint">
-              <ShieldAlert className="h-4 w-4 text-warn" />
-              <AlertTitle className="flex items-center justify-between gap-3 text-warn">
-                {t('securityWarnings.defaultKeyTitle')}
-                <button
-                  type="button"
-                  aria-label={t('common.close')}
-                  onClick={defaultKeyWarning.dismiss}
-                  className="rounded-sm opacity-70 hover:opacity-100"
-                >
-                  ×
-                </button>
-              </AlertTitle>
-              <AlertDescription className="text-warn">
-                {t('securityWarnings.defaultKeyDescription')}{' '}
-                <a
-                  href="https://github.com/lfnovo/open-notebook/blob/main/docs/5-CONFIGURATION/security.md"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline"
-                >
-                  {t('securityWarnings.securityGuide')}
-                </a>
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {/* Migration banner */}
-          {encryptionReady && <MigrationBanner providersToMigrate={providersToMigrate} />}
-
-          {/* Default Model Selectors */}
-          {models && defaults && (
-            <DefaultModelSelectors models={models} defaults={defaults} />
-          )}
-
-          {/* Provider Cards */}
-          {providersError ? (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>{t('apiKeys.providersLoadFailed')}</AlertTitle>
-              <AlertDescription>{t('apiKeys.providersLoadFailedDescription')}</AlertDescription>
-            </Alert>
-          ) : (
-            <div className="grid gap-4">
-              {sortedProviders.map(provider => (
-                <ProviderSection
-                  key={provider.name}
-                  provider={provider}
-                  credentials={credentialsByProvider[provider.name] || []}
-                  models={models || []}
-                  defaults={defaults || null}
-                  allCredentials={credentials || []}
-                  encryptionReady={encryptionReady}
-                />
-              ))}
+      <AdminOnly>
+        <div className="flex-1 overflow-y-auto">
+          <div className="p-6 space-y-6">
+            {/* Header */}
+            <div>
+              <h1 className="font-display text-2xl font-bold tracking-tight flex items-center gap-2">
+                <Key className="h-5 w-5 text-muted-foreground" />
+                {t('apiKeys.title')}
+              </h1>
+              <p className="text-muted-foreground mt-1">{t('apiKeys.description')}</p>
             </div>
-          )}
 
-          {/* Help link */}
-          <div className="border-t pt-4">
-            <a
-              href="https://github.com/lfnovo/open-notebook/blob/main/docs/5-CONFIGURATION/ai-providers.md"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm text-primary hover:underline"
-            >
-              {t('apiKeys.learnMore')}
-            </a>
+            {/* Encryption warning */}
+            {!encryptionReady && (
+              <Alert className="border-destructive/30 bg-destructive-tint">
+                <ShieldAlert className="h-4 w-4 text-destructive" />
+                <AlertTitle className="text-destructive">{t('apiKeys.encryptionRequired')}</AlertTitle>
+                <AlertDescription className="text-destructive">
+                  <code className="text-xs bg-destructive-tint px-1 py-0.5 rounded">
+                    {t('apiKeys.encryptionRequiredDescription')}
+                  </code>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {credentialStatus?.encryption_key_is_default && !defaultKeyWarning.dismissed && (
+              <Alert className="border-warn/30 bg-warn-tint">
+                <ShieldAlert className="h-4 w-4 text-warn" />
+                <AlertTitle className="flex items-center justify-between gap-3 text-warn">
+                  {t('securityWarnings.defaultKeyTitle')}
+                  <button
+                    type="button"
+                    aria-label={t('common.close')}
+                    onClick={defaultKeyWarning.dismiss}
+                    className="rounded-sm opacity-70 hover:opacity-100"
+                  >
+                    ×
+                  </button>
+                </AlertTitle>
+                <AlertDescription className="text-warn">
+                  {t('securityWarnings.defaultKeyDescription')}{' '}
+                  <a
+                    href="https://github.com/lfnovo/open-notebook/blob/main/docs/5-CONFIGURATION/security.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline"
+                  >
+                    {t('securityWarnings.securityGuide')}
+                  </a>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {/* Migration banner */}
+            {encryptionReady && <MigrationBanner providersToMigrate={providersToMigrate} />}
+
+            {/* Default Model Selectors */}
+            {models && defaults && (
+              <DefaultModelSelectors models={models} defaults={defaults} />
+            )}
+
+            {/* Provider Cards */}
+            {providersError ? (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>{t('apiKeys.providersLoadFailed')}</AlertTitle>
+                <AlertDescription>{t('apiKeys.providersLoadFailedDescription')}</AlertDescription>
+              </Alert>
+            ) : (
+              <div className="grid gap-4">
+                {sortedProviders.map(provider => (
+                  <ProviderSection
+                    key={provider.name}
+                    provider={provider}
+                    credentials={credentialsByProvider[provider.name] || []}
+                    models={models || []}
+                    defaults={defaults || null}
+                    allCredentials={credentials || []}
+                    encryptionReady={encryptionReady}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Help link */}
+            <div className="border-t pt-4">
+              <a
+                href="https://github.com/lfnovo/open-notebook/blob/main/docs/5-CONFIGURATION/ai-providers.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm text-primary hover:underline"
+              >
+                {t('apiKeys.learnMore')}
+              </a>
+            </div>
           </div>
         </div>
-      </div>
+      </AdminOnly>
     </AppShell>
   )
 }

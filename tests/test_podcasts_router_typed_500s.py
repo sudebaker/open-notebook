@@ -6,7 +6,7 @@ Each endpoint's final `except Exception` arm raises `OpenNotebookError` chained 
 
 - `test_fallback_raises_typed_error_chained_to_original` calls the router functions directly and checks that they raise `OpenNotebookError` with the original error as `__cause__`.
 
-- `test_router_calls_service_once_with_request_arguments` checks that the router called the service once and passed the request's arguments through unchanged.
+- `test_router_calls_service_once_with_request_arguments` checks that the router called the service (or the ownership helper, for the single-episode routes) once and passed the request's arguments through unchanged.
 """
 
 from unittest.mock import AsyncMock, call, patch
@@ -22,9 +22,19 @@ from api.routers.podcasts import (
     list_podcast_episodes,
     retry_podcast_episode,
 )
+from open_notebook.domain.user import User
 from open_notebook.exceptions import OpenNotebookError
+from open_notebook.podcasts.models import PodcastEpisode
 
 SECRET = "connection to db-primary-7f3a.internal:5432 refused"
+
+TEST_USER = User(
+    id="user:test",
+    username="test-user",
+    password_hash="pbkdf2v1$1$00$00",
+    role="admin",
+    status="active",
+)
 
 GENERATE_BODY = {
     "episode_profile": "default",
@@ -32,11 +42,11 @@ GENERATE_BODY = {
     "episode_name": "Test Episode",
 }
 
-# (name, patched PodcastService method, method, url, json body, generic message)
+# (name, patch target, method, url, json body, generic message)
 CASES = [
     (
         "generate",
-        "submit_generation_job",
+        "api.routers.podcasts.PodcastService.submit_generation_job",
         "POST",
         "/api/podcasts/generate",
         GENERATE_BODY,
@@ -44,7 +54,7 @@ CASES = [
     ),
     (
         "job_status",
-        "get_job_status",
+        "api.routers.podcasts.PodcastService.get_job_status",
         "GET",
         "/api/podcasts/jobs/command:abc",
         None,
@@ -52,7 +62,7 @@ CASES = [
     ),
     (
         "list_episodes",
-        "list_episodes",
+        "api.routers.podcasts.PodcastService.list_episodes",
         "GET",
         "/api/podcasts/episodes",
         None,
@@ -60,7 +70,7 @@ CASES = [
     ),
     (
         "retry",
-        "get_episode",
+        "api.routers.podcasts.get_owned_or_404",
         "POST",
         "/api/podcasts/episodes/episode:abc/retry",
         None,
@@ -68,7 +78,7 @@ CASES = [
     ),
     (
         "delete",
-        "get_episode",
+        "api.routers.podcasts.get_owned_or_404",
         "DELETE",
         "/api/podcasts/episodes/episode:abc",
         None,
@@ -84,17 +94,26 @@ def client():
     return TestClient(app, raise_server_exceptions=False)
 
 
+@pytest.fixture(autouse=True)
+def allow_job_access(monkeypatch):
+    """The job-status case is about typed 500s, not job authorization.
+
+    Authorization has its own cases in tests/test_job_ownership.py.
+    """
+    monkeypatch.setattr("api.routers.podcasts.assert_job_access", AsyncMock())
+
+
 # STUB: What the client sees
 @pytest.mark.parametrize(
-    "name, service_method, method, url, body, message",
+    "name, patch_target, method, url, body, message",
     CASES,
     ids=[case[0] for case in CASES],
 )
 def test_untyped_error_returns_generic_500(
-    client, name, service_method, method, url, body, message
+    client, name, patch_target, method, url, body, message
 ):
     with patch(
-        f"api.routers.podcasts.PodcastService.{service_method}",
+        patch_target,
         new=AsyncMock(side_effect=RuntimeError(SECRET)),
     ):
         response = client.request(method, url, json=body)
@@ -104,33 +123,49 @@ def test_untyped_error_returns_generic_500(
     assert response.json()["detail"] == message
 
 
-# (name, patched PodcastService method, endpoint call)
+# (name, patch target, endpoint call)
 DIRECT_CASES = [
     (
         "generate",
-        "submit_generation_job",
-        lambda: generate_podcast(PodcastGenerationRequest(**GENERATE_BODY)),
+        "api.routers.podcasts.PodcastService.submit_generation_job",
+        lambda: generate_podcast(PodcastGenerationRequest(**GENERATE_BODY), TEST_USER),
     ),
-    ("job_status", "get_job_status", lambda: get_podcast_job_status("command:abc")),
-    ("list_episodes", "list_episodes", lambda: list_podcast_episodes()),
-    ("retry", "get_episode", lambda: retry_podcast_episode("episode:abc")),
-    ("delete", "get_episode", lambda: delete_podcast_episode("episode:abc")),
+    (
+        "job_status",
+        "api.routers.podcasts.PodcastService.get_job_status",
+        lambda: get_podcast_job_status("command:abc", TEST_USER),
+    ),
+    (
+        "list_episodes",
+        "api.routers.podcasts.PodcastService.list_episodes",
+        lambda: list_podcast_episodes(TEST_USER),
+    ),
+    (
+        "retry",
+        "api.routers.podcasts.get_owned_or_404",
+        lambda: retry_podcast_episode("episode:abc", TEST_USER),
+    ),
+    (
+        "delete",
+        "api.routers.podcasts.get_owned_or_404",
+        lambda: delete_podcast_episode("episode:abc", TEST_USER),
+    ),
 ]
 
 
 # STUB: Which exception the router raises
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "name, service_method, call",
+    "name, patch_target, call",
     DIRECT_CASES,
     ids=[case[0] for case in DIRECT_CASES],
 )
 async def test_fallback_raises_typed_error_chained_to_original(
-    name, service_method, call
+    name, patch_target, call
 ):
     original = RuntimeError(SECRET)
     with patch(
-        f"api.routers.podcasts.PodcastService.{service_method}",
+        patch_target,
         new=AsyncMock(side_effect=original),
     ):
         with pytest.raises(OpenNotebookError) as exc_info:
@@ -140,12 +175,12 @@ async def test_fallback_raises_typed_error_chained_to_original(
     assert SECRET not in str(exc_info.value)
 
 
-# (name, patched PodcastService method, endpoint call, expected service call)
+# (name, patch target, endpoint call, expected call)
 MOCK_CASES = [
     (
         "generate",
-        "submit_generation_job",
-        lambda: generate_podcast(PodcastGenerationRequest(**GENERATE_BODY)),
+        "api.routers.podcasts.PodcastService.submit_generation_job",
+        lambda: generate_podcast(PodcastGenerationRequest(**GENERATE_BODY), TEST_USER),
         call(
             episode_profile_name="default",
             speaker_profile_name="default",
@@ -153,31 +188,32 @@ MOCK_CASES = [
             notebook_id=None,
             content=None,
             briefing_suffix=None,
+            user_id="user:test",
         ),
     ),
     (
         "job_status",
-        "get_job_status",
-        lambda: get_podcast_job_status("command:abc"),
+        "api.routers.podcasts.PodcastService.get_job_status",
+        lambda: get_podcast_job_status("command:abc", TEST_USER),
         call("command:abc"),
     ),
     (
         "list_episodes",
-        "list_episodes",
-        lambda: list_podcast_episodes(),
-        call(),
+        "api.routers.podcasts.PodcastService.list_episodes",
+        lambda: list_podcast_episodes(TEST_USER),
+        call("user:test"),
     ),
     (
         "retry",
-        "get_episode",
-        lambda: retry_podcast_episode("episode:abc"),
-        call("episode:abc"),
+        "api.routers.podcasts.get_owned_or_404",
+        lambda: retry_podcast_episode("episode:abc", TEST_USER),
+        call(PodcastEpisode, "episode:abc", TEST_USER),
     ),
     (
         "delete",
-        "get_episode",
-        lambda: delete_podcast_episode("episode:abc"),
-        call("episode:abc"),
+        "api.routers.podcasts.get_owned_or_404",
+        lambda: delete_podcast_episode("episode:abc", TEST_USER),
+        call(PodcastEpisode, "episode:abc", TEST_USER),
     ),
 ]
 
@@ -185,15 +221,15 @@ MOCK_CASES = [
 # MOCK: how the router calls the service (once, with the request's arguments)
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "name, service_method, endpoint_call, expected_call",
+    "name, patch_target, endpoint_call, expected_call",
     MOCK_CASES,
     ids=[case[0] for case in MOCK_CASES],
 )
 async def test_router_calls_service_once_with_request_arguments(
-    name, service_method, endpoint_call, expected_call
+    name, patch_target, endpoint_call, expected_call
 ):
     with patch(
-        f"api.routers.podcasts.PodcastService.{service_method}",
+        patch_target,
         new=AsyncMock(side_effect=RuntimeError(SECRET)),
     ) as service_mock:
         with pytest.raises(OpenNotebookError):

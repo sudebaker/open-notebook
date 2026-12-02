@@ -4,11 +4,11 @@ description:
   for collecting sources, taking notes, searching, chatting with content, and
   generating podcasts.
 instructions:
-  Deploy the template, open the generated EasyPanel domain, and log in with the
-  configured Open Notebook password. Configure AI providers from Settings > API
-  Keys after the first login. If the password field is left blank, a random
-  password is generated and stored as OPEN_NOTEBOOK_PASSWORD in the app service
-  environment.
+  Deploy the template, open the generated EasyPanel domain, and sign in as
+  "admin" with the configured admin password. Configure AI providers from
+  Settings > API Keys after the first login. If the password field is left
+  blank, a random password is generated and stored as
+  OPEN_NOTEBOOK_ADMIN_PASSWORD in the app service environment.
 changeLog:
   - date: 2026-06-19
     description: First release
@@ -46,9 +46,9 @@ schema:
       type: string
       title: Database Service Image
       default: surrealdb/surrealdb:v2
-    appPassword:
+    adminPassword:
       type: string
-      title: Open Notebook Password
+      title: Admin Password
       default: ""
 benefits:
   - title: One-click deployment
@@ -58,7 +58,7 @@ benefits:
   - title: Secure defaults
     description:
       Generates database and encryption secrets during template creation and
-      supports a user-provided or generated application password.
+      supports a user-provided or generated admin password.
   - title: Reverse-proxy friendly
     description:
       Exposes only the frontend port and uses Open Notebook's built-in Next.js

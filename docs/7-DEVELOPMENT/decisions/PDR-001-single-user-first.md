@@ -1,6 +1,6 @@
 # PDR-001: Single-user first; new features must not preclude multi-user
 
-- **Status**: Accepted
+- **Status**: Superseded by [PDR-004](PDR-004-multi-user.md)
 - **Date**: 2026-07
 - **Related**: [#712](https://github.com/lfnovo/open-notebook/issues/712) (multi-user umbrella), [VISION.md](../../../VISION.md) (Current Posture)
 

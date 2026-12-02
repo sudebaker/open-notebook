@@ -1,6 +1,6 @@
 # Credentials UI Security Review (January 2026, historical)
 
-> **Historical snapshot.** This is a point-in-time review of the API key management feature (the Manage → Models credentials UI), done on 2026-01-27/28. It is **not** a security assessment of Open Notebook as a whole, and it is not kept up to date. Rows that were wrong at the time or have since changed are annotated below (corrections verified against the code in October 2026, v1.15.0).
+> **Historical snapshot.** This is a point-in-time review of the API key management feature (the Manage → Models credentials UI), done on 2026-01-27/28. It is **not** a security assessment of Open Notebook as a whole, and it is not kept up to date. The authentication rows below describe the single shared password, which multi-user Phase 1 replaced with local accounts and sessions ([ADR-015](7-DEVELOPMENT/decisions/ADR-015-multi-user-session-auth.md)); read them as history, not current behaviour. Rows that were wrong at the time or have since changed are annotated below (corrections verified against the code in October 2026, v1.15.0).
 >
 > For current guidance see [Security Configuration](5-CONFIGURATION/security.md) (operators) and [Developer security notes](7-DEVELOPMENT/security.md) plus the decision records in [docs/7-DEVELOPMENT/decisions/](7-DEVELOPMENT/decisions/) (contributors). To report a vulnerability, follow [SECURITY.md](../SECURITY.md).
 
@@ -42,7 +42,7 @@ API key management: database-first credential storage with environment-variable 
 
 | Item | Status (Jan 2026) | Notes |
 |------|-------------------|-------|
-| No keys in localStorage | PASS | Provider API keys live only in component state while typed. (The **instance password** is stored in `localStorage` after login; see [Security Configuration](5-CONFIGURATION/security.md#how-the-ui-handles-it)) |
+| No keys in localStorage | PASS | Provider API keys live only in component state while typed. (At the time, the **instance password** was stored in `localStorage` after login; the current equivalent is the session token, see [Security Configuration](5-CONFIGURATION/security.md#accounts-and-sessions)) |
 | Keys masked in UI | PASS | Shows a placeholder; the API never returns stored keys |
 | No keys in console.log | PASS | No logging of sensitive data |
 | autocomplete attributes | PARTIAL | Only the API key input in `CredentialFormDialog.tsx` sets `autoComplete="off"`. The "Frontend forms … PASS" row in the files table below should be read with this caveat |

@@ -1,97 +1,64 @@
-"""Tests for API password authentication middleware."""
+"""Tests for bearer-session authentication on protected routes."""
 
-import pytest
-from fastapi import Request
-from starlette.responses import Response
-from starlette.types import Receive, Scope, Send
+from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock, patch
 
-from api.auth import PasswordAuthMiddleware
+from fastapi.testclient import TestClient
 
-
-async def _unused_app(_: Scope, __: Receive, ___: Send) -> None:
-    raise AssertionError("dispatch should use the supplied call_next")
+from api.main import app
+from open_notebook.domain.user import Session, User
 
 
-async def _allow_request(_: Request) -> Response:
-    return Response(status_code=200)
+def _user() -> User:
+    return User(
+        id="user:1",
+        username="alice",
+        password_hash="h",
+        role="member",
+        status="active",
+    )
 
 
-async def _request(
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    password: str | None,
-    credentials: bytes | None = None,
-) -> int:
-    if password is None:
-        monkeypatch.delenv("OPEN_NOTEBOOK_PASSWORD", raising=False)
-    else:
-        monkeypatch.setenv("OPEN_NOTEBOOK_PASSWORD", password)
-
-    headers = []
-    if credentials is not None:
-        headers.append((b"authorization", b"Bearer " + credentials))
-
-    scope: Scope = {
-        "type": "http",
-        "method": "GET",
-        "path": "/protected",
-        "headers": headers,
-    }
-    middleware = PasswordAuthMiddleware(_unused_app)
-    response = await middleware.dispatch(Request(scope), _allow_request)
-    return response.status_code
+def _session() -> Session:
+    now = datetime.now(timezone.utc)
+    return Session(
+        id="session:1",
+        user="user:1",
+        token_hash="h",
+        expires_at=now + timedelta(days=1),
+        last_seen_at=now,
+    )
 
 
-class TestPasswordAuthMiddleware:
-    @pytest.mark.asyncio
-    async def test_accepts_ascii_password(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        status = await _request(monkeypatch, password="secret", credentials=b"secret")
-
-        assert status == 200
-
-    @pytest.mark.asyncio
-    async def test_rejects_wrong_password(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        status = await _request(monkeypatch, password="secret", credentials=b"wrong")
-
-        assert status == 401
+def test_missing_header_401(no_auth_override):
+    response = TestClient(app).get("/api/notebooks")
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
 
 
-class TestNoPasswordConfigured:
-    @pytest.mark.asyncio
-    async def test_allows_request(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        status = await _request(monkeypatch, password=None)
-
-        assert status == 200
-
-    @pytest.mark.asyncio
-    async def test_empty_password_disables_auth(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Compose interpolates an unset OPEN_NOTEBOOK_PASSWORD as "".
-        status = await _request(monkeypatch, password="")
-
-        assert status == 200
+def test_invalid_scheme_401(no_auth_override):
+    response = TestClient(app).get(
+        "/api/notebooks", headers={"Authorization": "Basic abc"}
+    )
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
 
 
-class TestNonAsciiPassword:
-    @pytest.mark.asyncio
-    async def test_accepts_utf8_password(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        password = "pässwörd-中文"
-
-        status = await _request(
-            monkeypatch, password=password, credentials=password.encode("utf-8")
+def test_valid_bearer_200(no_auth_override):
+    with (
+        patch("api.auth.Session.get_by_token", AsyncMock(return_value=_session())),
+        patch("api.auth.User.get", AsyncMock(return_value=_user())),
+    ):
+        response = TestClient(app).get(
+            "/api/capabilities", headers={"Authorization": "Bearer raw-token"}
         )
+    assert response.status_code == 200
 
-        assert status == 200
 
-    @pytest.mark.asyncio
-    async def test_invalid_utf8_returns_unauthorized(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        status = await _request(monkeypatch, password="secret", credentials=b"\xff")
-
-        assert status == 401
+def test_revoked_token_401(no_auth_override):
+    with patch("api.auth.Session.get_by_token", AsyncMock(return_value=None)):
+        response = TestClient(app).get(
+            "/api/capabilities", headers={"Authorization": "Bearer revoked-token"}
+        )
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"

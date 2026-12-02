@@ -6,10 +6,12 @@ same way, or it never matches and every call adds another edge.
 """
 
 import re
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
+
+from open_notebook.domain.notebook import Notebook, Source
 
 
 @pytest.fixture
@@ -38,11 +40,24 @@ class FakeReferences:
         ]
 
 
-def test_linking_twice_creates_one_reference(client):
+def test_linking_twice_creates_one_reference(client, default_user):
     references = FakeReferences()
+
+    async def owned(model_cls, record_id, user):
+        if model_cls is Notebook:
+            return Notebook(
+                id=record_id, name="Notebook", description="", owner=user.id
+            )
+        return Source(
+            id=record_id,
+            title="Source",
+            topics=[],
+            full_text="",
+            owner=user.id,
+        )
+
     with (
-        patch("api.routers.notebooks.Notebook.get", new=AsyncMock()),
-        patch("api.routers.notebooks.Source.get", new=AsyncMock()),
+        patch("api.routers.notebooks.get_owned_or_404", side_effect=owned),
         patch("api.routers.notebooks.repo_query", new=references.query),
     ):
         for _ in range(2):

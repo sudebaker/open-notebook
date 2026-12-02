@@ -24,6 +24,8 @@ from commands.research_commands import (
 from open_notebook.exceptions import ExternalServiceError, NotFoundError
 from open_notebook.mcp_client import CandidateDraft, FetchedText, McpToolError
 
+USER_ID = "user:test"
+
 
 def hit(url: str, title: str = "A Title", snippet: str = "A snippet") -> CandidateDraft:
     return CandidateDraft(url=url, title=title, snippet=snippet)
@@ -77,7 +79,7 @@ class FakeMcpClient:
 class FakeNotebook:
     @staticmethod
     async def get(notebook_id: str) -> SimpleNamespace:
-        return SimpleNamespace(id=notebook_id)
+        return SimpleNamespace(id=notebook_id, owner=USER_ID)
 
 
 class RecordingCandidate:
@@ -98,6 +100,7 @@ class RecordingCandidate:
     selected: bool = False
     already_imported: bool = False
     source_id: Optional[str] = None
+    owner: Optional[str] = None
 
     def __init__(self, **kwargs: Any) -> None:
         for key, value in kwargs.items():
@@ -124,13 +127,19 @@ class RecordingSource:
     id: Optional[str] = None
 
     def __init__(
-        self, title: Any = None, asset: Any = None, full_text: Any = None
+        self,
+        title: Any = None,
+        asset: Any = None,
+        full_text: Any = None,
+        owner: Any = None,
     ) -> None:
         self.title = title
         self.asset = asset
         self.full_text = full_text
+        self.owner = owner
         self.added_notebook: Optional[str] = None
         self.vectorize_called = False
+        self.vectorize_user_id: Optional[str] = None
 
     async def save(self) -> None:
         self.id = f"source:{len(self.created_rows) + 1}"
@@ -139,8 +148,9 @@ class RecordingSource:
     async def add_to_notebook(self, notebook_id: str) -> None:
         self.added_notebook = notebook_id
 
-    async def vectorize(self) -> str:
+    async def vectorize(self, user_id: Optional[str] = None) -> str:
         self.vectorize_called = True
+        self.vectorize_user_id = user_id
         return "command:embed-job-1"
 
 
@@ -197,7 +207,11 @@ async def test_search_persists_one_candidate_per_unique_url(backend):
     }
 
     output = await research_search_command(
-        ResearchSearchInput(query="research query", notebook_id="notebook:1")
+        ResearchSearchInput(
+            query="research query",
+            notebook_id="notebook:1",
+            user_id=USER_ID,
+        )
     )
 
     # URL 1 appears once despite the query-param variant; URL 2 failed fetching.
@@ -229,6 +243,7 @@ async def test_search_forwards_search_parameters_to_the_client(backend):
             count=5,
             language="es-ES",
             time_range="week",
+            user_id=USER_ID,
         )
     )
 
@@ -244,7 +259,7 @@ async def test_search_forwards_search_parameters_to_the_client(backend):
 async def test_search_blank_query_fails_permanently(backend):
     with pytest.raises(ValueError):
         await research_search_command(
-            ResearchSearchInput(query="   ", notebook_id="notebook:1")
+            ResearchSearchInput(query="   ", notebook_id="notebook:1", user_id=USER_ID)
         )
 
 
@@ -253,7 +268,9 @@ async def test_search_empty_hits_is_a_clean_empty_job(backend):
     backend.client.search_results = []
 
     output = await research_search_command(
-        ResearchSearchInput(query="obscure topic", notebook_id="notebook:1")
+        ResearchSearchInput(
+            query="obscure topic", notebook_id="notebook:1", user_id=USER_ID
+        )
     )
 
     assert output.candidate_ids == []
@@ -272,7 +289,7 @@ async def test_search_stamps_already_imported_from_duplicate_lookup(backend):
     state.duplicates_by_url = {"https://docs.example.com/a": ["source:9"]}
 
     await research_search_command(
-        ResearchSearchInput(query="again", notebook_id="notebook:1")
+        ResearchSearchInput(query="again", notebook_id="notebook:1", user_id=USER_ID)
     )
 
     saved = {str(row.url): row for row in RecordingCandidate.saved_rows}
@@ -295,7 +312,9 @@ async def test_search_total_transport_outage_propagates_for_retry(backend):
 
     with pytest.raises(ExternalServiceError):
         await research_search_command(
-            ResearchSearchInput(query="anything", notebook_id="notebook:1")
+            ResearchSearchInput(
+                query="anything", notebook_id="notebook:1", user_id=USER_ID
+            )
         )
     assert RecordingCandidate.saved_rows == []  # nothing partially persisted
 
@@ -314,7 +333,7 @@ async def test_search_isolated_tool_failure_completes_with_a_failed_candidate(ba
     }
 
     output = await research_search_command(
-        ResearchSearchInput(query="anything", notebook_id="notebook:1")
+        ResearchSearchInput(query="anything", notebook_id="notebook:1", user_id=USER_ID)
     )
 
     assert output.success is True
@@ -359,7 +378,7 @@ async def test_search_fetches_never_exceed_the_concurrency_cap(backend):
     state.client.search_results = [hit(url) for url in urls]
 
     output = await research_search_command(
-        ResearchSearchInput(query="fan-out", notebook_id="notebook:1")
+        ResearchSearchInput(query="fan-out", notebook_id="notebook:1", user_id=USER_ID)
     )
 
     assert output.success is True
@@ -381,6 +400,7 @@ def seed(candidate_id: str, **overrides: Any) -> RecordingCandidate:
         "domain": "docs.example.com",
         "excerpt": "An excerpt",
         "full_text": "Full page text",
+        "owner": USER_ID,
     }
     row.update(overrides)
     candidate = RecordingCandidate(**row)
@@ -400,6 +420,7 @@ async def test_import_creates_a_source_and_links_the_candidate(backend):
             notebook_id="notebook:1",
             candidate_ids=["research_candidate:1"],
             embed=True,
+            user_id=USER_ID,
         )
     )
 
@@ -430,6 +451,7 @@ async def test_import_without_embed_does_not_vectorize(backend):
             notebook_id="notebook:1",
             candidate_ids=["research_candidate:1"],
             embed=False,
+            user_id=USER_ID,
         )
     )
 
@@ -445,7 +467,9 @@ async def test_import_refuses_a_candidate_without_text(backend):
 
     output = await research_import_command(
         ResearchImportInput(
-            notebook_id="notebook:1", candidate_ids=["research_candidate:1"]
+            notebook_id="notebook:1",
+            candidate_ids=["research_candidate:1"],
+            user_id=USER_ID,
         )
     )
 
@@ -460,7 +484,9 @@ async def test_import_refuses_a_candidate_with_blank_text(backend):
 
     output = await research_import_command(
         ResearchImportInput(
-            notebook_id="notebook:1", candidate_ids=["research_candidate:1"]
+            notebook_id="notebook:1",
+            candidate_ids=["research_candidate:1"],
+            user_id=USER_ID,
         )
     )
 
@@ -476,7 +502,9 @@ async def test_import_skips_an_already_imported_url(backend):
 
     output = await research_import_command(
         ResearchImportInput(
-            notebook_id="notebook:1", candidate_ids=["research_candidate:1"]
+            notebook_id="notebook:1",
+            candidate_ids=["research_candidate:1"],
+            user_id=USER_ID,
         )
     )
 
@@ -499,7 +527,9 @@ async def test_import_rejects_a_candidate_failing_url_validation(backend):
 
     output = await research_import_command(
         ResearchImportInput(
-            notebook_id="notebook:1", candidate_ids=["research_candidate:1"]
+            notebook_id="notebook:1",
+            candidate_ids=["research_candidate:1"],
+            user_id=USER_ID,
         )
     )
 
@@ -516,7 +546,9 @@ async def test_import_of_a_deleted_candidate_is_permanent(backend):
     with pytest.raises(NotFoundError):
         await research_import_command(
             ResearchImportInput(
-                notebook_id="notebook:1", candidate_ids=["research_candidate:1"]
+                notebook_id="notebook:1",
+                candidate_ids=["research_candidate:1"],
+                user_id=USER_ID,
             )
         )
     assert RecordingSource.created_rows == []

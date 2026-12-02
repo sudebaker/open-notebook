@@ -143,7 +143,7 @@ class TestStreamEndpointRejectsInvalidAudio:
         episode = make_episode(audio_file=str(evil_file))
 
         with patch(
-            "api.routers.podcasts.PodcastService.get_episode",
+            "api.routers.podcasts.get_owned_or_404",
             new=AsyncMock(return_value=episode),
         ):
             response = client.get("/api/podcasts/episodes/episode:test123/audio")
@@ -154,7 +154,7 @@ class TestStreamEndpointRejectsInvalidAudio:
         episode = make_episode(audio_file="../../etc/passwd")
 
         with patch(
-            "api.routers.podcasts.PodcastService.get_episode",
+            "api.routers.podcasts.get_owned_or_404",
             new=AsyncMock(return_value=episode),
         ):
             response = client.get("/api/podcasts/episodes/episode:test123/audio")
@@ -166,7 +166,7 @@ class TestStreamEndpointRejectsInvalidAudio:
         episode = make_episode(audio_file="episodes/does-not-exist/out.mp3")
 
         with patch(
-            "api.routers.podcasts.PodcastService.get_episode",
+            "api.routers.podcasts.get_owned_or_404",
             new=AsyncMock(return_value=episode),
         ):
             response = client.get("/api/podcasts/episodes/episode:test123/audio")
@@ -182,7 +182,7 @@ class TestStreamEndpointRejectsInvalidAudio:
         try:
             episode = make_episode(audio_file="episodes/test-serve-uuid/out.mp3")
             with patch(
-                "api.routers.podcasts.PodcastService.get_episode",
+                "api.routers.podcasts.get_owned_or_404",
                 new=AsyncMock(return_value=episode),
             ):
                 response = client.get("/api/podcasts/episodes/episode:test123/audio")
@@ -245,7 +245,7 @@ class TestListAndGetOmitAudioUrlWhenInvalid:
         episode = make_episode(audio_file=str(evil_file))
 
         with patch(
-            "api.routers.podcasts.PodcastService.get_episode",
+            "api.routers.podcasts.get_owned_or_404",
             new=AsyncMock(return_value=episode),
         ):
             response = client.get("/api/podcasts/episodes/episode:test123")
@@ -264,7 +264,7 @@ class TestDeleteAndRetryRefuseInvalidUnlink:
 
         with (
             patch(
-                "api.routers.podcasts.PodcastService.get_episode",
+                "api.routers.podcasts.get_owned_or_404",
                 new=AsyncMock(return_value=episode),
             ),
             patch.object(PodcastEpisode, "delete", new=AsyncMock(return_value=True)),
@@ -284,7 +284,7 @@ class TestDeleteAndRetryRefuseInvalidUnlink:
         try:
             with (
                 patch(
-                    "api.routers.podcasts.PodcastService.get_episode",
+                    "api.routers.podcasts.get_owned_or_404",
                     new=AsyncMock(return_value=episode),
                 ),
                 patch.object(

@@ -190,6 +190,12 @@ async def test_embedding_a_deleted_source_fails_permanently():
     assert result.success is False
     assert "not found" in (result.error_message or "")
 
+    from surreal_commands import registry
+
+    command = registry.get_command("open_notebook", "embed_source")
+    assert command is not None
+    assert NotFoundError in command.retry_config.stop_on
+
 
 @pytest.mark.asyncio
 async def test_embedding_db_failure_stays_retryable():

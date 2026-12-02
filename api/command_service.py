@@ -3,7 +3,9 @@ from typing import Any, Dict, List, Optional
 from loguru import logger
 from surreal_commands import get_command_status, submit_command
 
-from open_notebook.exceptions import InvalidInputError
+from open_notebook.database.repository import ensure_record_id, repo_query
+from open_notebook.domain.user import User
+from open_notebook.exceptions import InvalidInputError, NotFoundError
 
 
 def _contains_nul_byte(value: Any) -> bool:
@@ -91,21 +93,82 @@ class CommandService:
             raise
 
     @staticmethod
+    async def get_job_user_id(job_id: str) -> Optional[str]:
+        """Return the account carried in a job's args, or ``None`` without one.
+
+        The API stamps ``user_id`` into every job it submits. Rows queued
+        before ownership existed (and rows created outside the API) have no
+        such key: they stay ownerless and are never attributed to a caller.
+
+        Raises:
+            NotFoundError: ``job_id`` is malformed or no command row exists.
+        """
+        # ``RecordID.parse`` raises ValueError for a string without a table
+        # prefix, and a non-command id can never name a job. Both must answer
+        # the canonical 404, not escape as a 500 from the router.
+        if not job_id.startswith("command:") or job_id == "command:":
+            raise NotFoundError("Job not found")
+        try:
+            record_id = ensure_record_id(job_id)
+        except (TypeError, ValueError):
+            raise NotFoundError("Job not found") from None
+
+        rows = await repo_query(
+            "SELECT args.user_id AS user_id FROM $job_id;",
+            {"job_id": record_id},
+        )
+        if not rows:
+            raise NotFoundError("Job not found")
+        row = rows[0]
+        user_id = row.get("user_id")
+        if user_id is None and isinstance(row.get("args"), dict):
+            # Tolerate a caller/mock that returns the whole command row instead
+            # of the projected column; both shapes describe the same job.
+            user_id = row["args"].get("user_id")
+        return str(user_id) if user_id else None
+
+    @staticmethod
     async def list_command_jobs(
-        module_filter: Optional[str] = None,
+        user_id: str,
         command_filter: Optional[str] = None,
         status_filter: Optional[str] = None,
         limit: int = 50,
     ) -> List[Dict[str, Any]]:
-        """List command jobs with optional filtering"""
-        # This will be implemented with proper SurrealDB queries
-        # For now, return empty list as this is foundation phase
-        return []
+        """List the caller's command jobs with optional filtering.
+
+        The owner filter is part of the query, so a member can never page
+        through another account's job titles or results.
+        """
+        conditions = ["args.user_id = $user_id"]
+        params: Dict[str, Any] = {"user_id": user_id, "limit": limit}
+        if command_filter:
+            conditions.append("name = $command_filter")
+            params["command_filter"] = command_filter
+        if status_filter:
+            conditions.append("status = $status_filter")
+            params["status_filter"] = status_filter
+
+        query = (
+            "SELECT * FROM command WHERE "
+            + " AND ".join(conditions)
+            + " ORDER BY created DESC LIMIT $limit"
+        )
+        return await repo_query(query, params)
 
     @staticmethod
-    async def cancel_command_job(job_id: str) -> bool:
-        """Cancel a running command job"""
+    async def cancel_command_job(job_id: str, user: User) -> bool:
+        """Cancel a running command job after checking the caller may see it.
+
+        The cancellation itself remains best-effort (surreal-commands has no
+        cancellation API here); authorization is not: a foreign, missing or
+        ownerless job answers with the canonical 404 before anything else.
+        """
+        # Imported lazily: api.ownership imports this module for
+        # assert_job_access, so a module-level import would be circular.
+        from api.ownership import assert_job_access
+
         try:
+            await assert_job_access(job_id, user)
             # Implementation depends on surreal-commands cancellation support
             # For now, just log the attempt
             logger.info(f"Attempting to cancel job: {job_id}")

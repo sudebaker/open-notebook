@@ -20,12 +20,12 @@ import asyncio
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from loguru import logger
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api.auth import PasswordAuthMiddleware
+from api.auth import get_current_user, require_admin
 from api.cors import (
     LOCALHOST_ORIGIN_REGEX,
     SameHostCORSMiddleware,
@@ -55,8 +55,10 @@ from api.routers import (
     sources,
     speaker_profiles,
     transformations,
+    users,
 )
 from api.routers import commands as commands_router
+from api.setup_service import initialize_first_run
 from open_notebook.database.async_migrate import AsyncMigrationManager
 from open_notebook.exceptions import (
     AuthenticationError,
@@ -81,26 +83,21 @@ def _parse_cors_origins(raw: str) -> list[str]:
     return [origin.strip() for origin in value.split(",") if origin.strip()]
 
 
-def _uses_same_host_cors(cors_origins_raw: str | None, password_set: bool) -> bool:
+def _uses_same_host_cors(cors_origins_raw: str | None) -> bool:
     """Whether the default CORS policy is limited to localhost and same-host origins.
 
-    Without a password the API has no authentication, so the default wildcard
-    would let any web page the user visits call it through their browser and
-    read the answers. In that case, and only while CORS_ORIGINS is unset (or
-    blank), the default admits browser origins on this machine and origins on
-    the same host the browser used to reach the API, which is where the UI
-    lives. An explicit CORS_ORIGINS (including "*") is the operator's choice
-    and is kept.
+    While CORS_ORIGINS is unset (or blank), the default admits browser origins
+    on this machine and origins on the same host the browser used to reach the
+    API, which is where the UI lives. An explicit CORS_ORIGINS (including "*")
+    is the operator's choice and is kept.
     """
-    return not (cors_origins_raw or "").strip() and not password_set
+    return not (cors_origins_raw or "").strip()
 
 
-# Parsed once at module load; CORS_ORIGINS and OPEN_NOTEBOOK_PASSWORD changes
-# require a restart. A blank CORS_ORIGINS counts as unset.
+# Parsed once at module load; CORS_ORIGINS changes require a restart. A blank
+# CORS_ORIGINS counts as unset.
 _cors_origins_raw = (os.getenv("CORS_ORIGINS") or "").strip() or None
-CORS_SAME_HOST_ONLY = _uses_same_host_cors(
-    _cors_origins_raw, bool(get_secret_from_env("OPEN_NOTEBOOK_PASSWORD"))
-)
+CORS_SAME_HOST_ONLY = _uses_same_host_cors(_cors_origins_raw)
 CORS_ALLOWED_ORIGINS = (
     [] if CORS_SAME_HOST_ONLY else _parse_cors_origins(_cors_origins_raw or "*")
 )
@@ -247,17 +244,6 @@ async def lifespan(app: FastAPI):
             "re-create provider configurations after changing it."
         )
 
-    # Security check: Password. Auth is off without it, which is fine on your
-    # own machine but not on anything reachable from a network.
-    if not get_secret_from_env("OPEN_NOTEBOOK_PASSWORD"):
-        logger.warning(
-            "OPEN_NOTEBOOK_PASSWORD not set. Authentication is disabled: anyone "
-            "who can reach the API or the UI can use the app and its stored "
-            "provider keys. Set OPEN_NOTEBOOK_PASSWORD for any deployment "
-            "reachable from another machine, or bind the published ports to "
-            "127.0.0.1."
-        )
-
     # Run database migrations
 
     try:
@@ -267,6 +253,20 @@ async def lifespan(app: FastAPI):
         logger.exception(e)
         # Fail fast - don't start the API with an outdated database schema
         raise RuntimeError(f"Failed to run database migrations: {str(e)}") from e
+
+    try:
+        await initialize_first_run()
+    except Exception:
+        # Never log the exception here: loguru's default handler runs with
+        # diagnose=True, which would annotate the traceback with locals such as
+        # OPEN_NOTEBOOK_ADMIN_PASSWORD. A fixed message keeps the password out
+        # of the logs, and suppressing the cause keeps it out of any later
+        # traceback formatter as well.
+        logger.error(
+            "CRITICAL: First-run setup initialization failed. Check the "
+            "database connection and the admin bootstrap configuration."
+        )
+        raise RuntimeError("Failed to initialize first-run setup") from None
 
     logger.success("API initialization completed successfully")
 
@@ -285,11 +285,11 @@ app = FastAPI(
 
 if CORS_SAME_HOST_ONLY:
     logger.warning(
-        "OPEN_NOTEBOOK_PASSWORD and CORS_ORIGINS are not set — the API accepts "
-        "browser cross-origin requests only from localhost and from pages on "
-        "the same host the API is reached at. If the UI and the API are served "
-        "from different host names (for example behind a reverse proxy), set "
-        "OPEN_NOTEBOOK_PASSWORD or list the UI origin in CORS_ORIGINS."
+        "CORS_ORIGINS is not set — the API accepts browser cross-origin "
+        "requests only from localhost and from pages on the same host the API "
+        "is reached at. If the UI and the API are served from different host "
+        "names (for example behind a reverse proxy), list the UI origin in "
+        "CORS_ORIGINS."
     )
 elif CORS_IS_DEFAULT_WILDCARD:
     logger.warning(
@@ -301,24 +301,8 @@ elif CORS_IS_DEFAULT_WILDCARD:
 else:
     logger.info(f"CORS allowed origins: {CORS_ALLOWED_ORIGINS}")
 
-# Add password authentication middleware first
-# Exclude /api/auth/status and /api/config from authentication
-app.add_middleware(
-    PasswordAuthMiddleware,
-    excluded_paths=[
-        "/",
-        "/health",
-        "/docs",
-        "/openapi.json",
-        "/redoc",
-        "/api/auth/status",
-        "/api/config",
-    ],
-)
-
-# Reject oversized request bodies before they reach auth or routing - added
-# after PasswordAuthMiddleware (so it wraps around it) so a too-large request
-# is rejected before spending any work checking credentials.
+# Reject oversized request bodies before they reach routing and authentication,
+# so a too-large request is rejected before any credential work.
 logger.info(
     f"Max request body size: {MAX_UPLOAD_SIZE_BYTES / (1024 * 1024):g}MB "
     "(set OPEN_NOTEBOOK_MAX_UPLOAD_SIZE_MB to change)"
@@ -459,35 +443,116 @@ async def open_notebook_error_handler(request: Request, exc: OpenNotebookError):
     )
 
 
-# Include routers
+# Include routers. The auth router stays public at the router level because
+# /status, /setup and /login must be reachable before a session exists; its
+# /logout, /me and /password routes declare the dependency themselves. The
+# config router stays public so the frontend can locate the API and read the
+# installation status before signing in. Every other router requires a session.
+# Installation-wide infrastructure (provider credentials, episode/speaker
+# profile writes and embedding rebuilds) additionally requires an
+# administrator: a member may read the configuration the UI shows, but not
+# alter the deployment. The embedding rebuild router is global (it re-embeds
+# everyone's content), so it is guarded as a whole; the other routers guard
+# the routes that configure or mutate infrastructure and leave member-facing
+# reads open.
 app.include_router(auth.router, prefix="/api", tags=["auth"])
 app.include_router(config.router, prefix="/api", tags=["config"])
-app.include_router(notebooks.router, prefix="/api", tags=["notebooks"])
-app.include_router(search.router, prefix="/api", tags=["search"])
-app.include_router(models.router, prefix="/api", tags=["models"])
-app.include_router(transformations.router, prefix="/api", tags=["transformations"])
-app.include_router(notes.router, prefix="/api", tags=["notes"])
-app.include_router(embedding.router, prefix="/api", tags=["embedding"])
+_auth_required = [Depends(get_current_user)]
+_admin_required = [Depends(require_admin)]
+app.include_router(users.router, prefix="/api", dependencies=_auth_required)
 app.include_router(
-    embedding_rebuild.router, prefix="/api/embeddings", tags=["embeddings"]
+    notebooks.router,
+    prefix="/api",
+    tags=["notebooks"],
+    dependencies=_auth_required,
 )
-app.include_router(settings.router, prefix="/api", tags=["settings"])
-app.include_router(sources.router, prefix="/api", tags=["sources"])
-app.include_router(insights.router, prefix="/api", tags=["insights"])
-app.include_router(research.router, prefix="/api", tags=["research"])
-app.include_router(commands_router.router, prefix="/api", tags=["commands"])
-app.include_router(podcasts.router, prefix="/api", tags=["podcasts"])
-app.include_router(episode_profiles.router, prefix="/api", tags=["episode-profiles"])
-app.include_router(speaker_profiles.router, prefix="/api", tags=["speaker-profiles"])
-app.include_router(chat.router, prefix="/api", tags=["chat"])
-app.include_router(source_chat.router, prefix="/api", tags=["source-chat"])
-app.include_router(credentials.router, prefix="/api", tags=["credentials"])
-app.include_router(providers.router, prefix="/api", tags=["providers"])
-app.include_router(capabilities.router, prefix="/api", tags=["capabilities"])
-app.include_router(languages.router, prefix="/api", tags=["languages"])
+app.include_router(
+    search.router, prefix="/api", tags=["search"], dependencies=_auth_required
+)
+app.include_router(
+    models.router, prefix="/api", tags=["models"], dependencies=_auth_required
+)
+app.include_router(
+    transformations.router,
+    prefix="/api",
+    tags=["transformations"],
+    dependencies=_auth_required,
+)
+app.include_router(
+    notes.router, prefix="/api", tags=["notes"], dependencies=_auth_required
+)
+app.include_router(
+    embedding.router, prefix="/api", tags=["embedding"], dependencies=_auth_required
+)
+app.include_router(
+    embedding_rebuild.router,
+    prefix="/api/embeddings",
+    tags=["embeddings"],
+    dependencies=_admin_required,
+)
+app.include_router(
+    settings.router, prefix="/api", tags=["settings"], dependencies=_auth_required
+)
+app.include_router(
+    sources.router, prefix="/api", tags=["sources"], dependencies=_auth_required
+)
+app.include_router(
+    insights.router, prefix="/api", tags=["insights"], dependencies=_auth_required
+)
+app.include_router(
+    research.router, prefix="/api", tags=["research"], dependencies=_auth_required
+)
+app.include_router(
+    commands_router.router,
+    prefix="/api",
+    tags=["commands"],
+    dependencies=_auth_required,
+)
+app.include_router(
+    podcasts.router, prefix="/api", tags=["podcasts"], dependencies=_auth_required
+)
+app.include_router(
+    episode_profiles.router,
+    prefix="/api",
+    tags=["episode-profiles"],
+    dependencies=_auth_required,
+)
+app.include_router(
+    speaker_profiles.router,
+    prefix="/api",
+    tags=["speaker-profiles"],
+    dependencies=_auth_required,
+)
+app.include_router(
+    chat.router, prefix="/api", tags=["chat"], dependencies=_auth_required
+)
+app.include_router(
+    source_chat.router,
+    prefix="/api",
+    tags=["source-chat"],
+    dependencies=_auth_required,
+)
+app.include_router(
+    credentials.router,
+    prefix="/api",
+    tags=["credentials"],
+    dependencies=_auth_required,
+)
+app.include_router(
+    providers.router, prefix="/api", tags=["providers"], dependencies=_auth_required
+)
+app.include_router(
+    capabilities.router,
+    prefix="/api",
+    tags=["capabilities"],
+    dependencies=_auth_required,
+)
+app.include_router(
+    languages.router, prefix="/api", tags=["languages"], dependencies=_auth_required
+)
 
 
-@app.get("/")
+@app.get("/", dependencies=_auth_required)
 async def root():
     return {"message": "Open Notebook API is running"}
 

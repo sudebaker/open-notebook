@@ -69,11 +69,14 @@ class SourceState(TypedDict):
     source: Source
     transformation: Annotated[list, operator.add]
     embed: bool
+    # Account the job acts for; forwarded to child jobs (embedding, insights).
+    user_id: Optional[str]
 
 
 class TransformationState(TypedDict):
     source: Source
     transformation: Transformation
+    user_id: Optional[str]
 
 
 def _usable_engine(engine: str, kind: str) -> str:
@@ -377,7 +380,7 @@ async def save_source(state: SourceState) -> dict:
     if state["embed"]:
         if source.full_text and source.full_text.strip():
             logger.debug("Embedding content for vector search")
-            await source.vectorize()
+            await source.vectorize(user_id=state.get("user_id"))
         else:
             logger.warning(
                 f"Source {source.id} has no text content to embed, skipping vectorization"
@@ -399,6 +402,7 @@ def trigger_transformations(state: SourceState, config: RunnableConfig) -> List[
             {
                 "source": state["source"],
                 "transformation": t,
+                "user_id": state.get("user_id"),
             },
         )
         for t in to_apply
@@ -418,10 +422,18 @@ async def transform_content(state: TransformationState) -> Optional[dict]:
     # LangGraph accepts a partial state dict at runtime, but its typed
     # overloads require the full state type (langgraph typing limitation).
     result = await transform_graph.ainvoke(  # type: ignore[call-overload]
-        dict(input_text=content, transformation=transformation),
+        dict(
+            input_text=content,
+            transformation=transformation,
+            user_id=state.get("user_id"),
+        ),
         config=RunnableConfig(configurable={"model_id": transformation.model_id}),
     )
-    await source.add_insight(transformation.title, result["output"])
+    await source.add_insight(
+        transformation.title,
+        result["output"],
+        user_id=state.get("user_id"),
+    )
     return {
         "transformation": [
             {

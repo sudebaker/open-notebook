@@ -1,13 +1,15 @@
 import asyncio
 import traceback
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from langchain_core.runnables import RunnableConfig
 from loguru import logger
 from pydantic import BaseModel, Field
 
+from api.auth import get_current_user
+from api.ownership import get_owned_many_or_404, get_owned_or_404
 from api.routers._chat_shared import (
     ChatMessage,
     SuccessResponse,
@@ -15,7 +17,8 @@ from api.routers._chat_shared import (
     get_session_or_404,
 )
 from open_notebook.database.repository import ensure_record_id, repo_query
-from open_notebook.domain.notebook import ChatSession, Notebook
+from open_notebook.domain.notebook import ChatSession, Note, Notebook, Source
+from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     NotFoundError,
     OpenNotebookError,
@@ -102,17 +105,44 @@ class BuildContextResponse(BaseModel):
     char_count: int = Field(..., description="Character count")
 
 
+async def _resolve_context_records(
+    context_config: Dict[str, Any], current_user: User
+) -> Tuple[Dict[str, Source], Dict[str, Note]]:
+    """Authorize every source/note id in a context config before any read.
+
+    The config carries client-supplied ids, so each one is resolved through
+    ``get_owned_many_or_404``: missing, ownerless and foreign ids all raise the
+    same canonical ``NotFoundError`` (404), and the batch is all-or-nothing.
+    The returned maps are keyed by normalised id and let
+    ``build_notebook_context`` consume authorized records instead of fetching
+    the raw ids itself.
+    """
+    sources = await get_owned_many_or_404(
+        Source, list(context_config.get("sources", {})), current_user
+    )
+    notes = await get_owned_many_or_404(
+        Note, list(context_config.get("notes", {})), current_user
+    )
+    return sources, notes
+
+
 @router.get("/chat/sessions", response_model=List[ChatSessionResponse])
-async def get_sessions(notebook_id: str = Query(..., description="Notebook ID")):
+async def get_sessions(
+    notebook_id: str = Query(..., description="Notebook ID"),
+    current_user: User = Depends(get_current_user),
+):
     """Get all chat sessions for a notebook."""
     try:
-        # Get notebook to verify it exists
-        notebook = await Notebook.get(notebook_id)
-        if not notebook:
-            raise HTTPException(status_code=404, detail="Notebook not found")
+        # Verify the notebook exists and belongs to the caller (404 otherwise)
+        notebook = await get_owned_or_404(Notebook, notebook_id, current_user)
 
-        # Get sessions for this notebook
-        sessions_list = await notebook.get_chat_sessions()
+        # Get sessions for this notebook, keeping only the caller's own ones.
+        # A pre-migration ownerless session is not listed for anybody.
+        sessions_list = [
+            session
+            for session in await notebook.get_chat_sessions()
+            if str(session.owner or "") == str(current_user.id)
+        ]
 
         results = []
         for session in sessions_list:
@@ -148,19 +178,21 @@ async def get_sessions(notebook_id: str = Query(..., description="Notebook ID"))
 
 
 @router.post("/chat/sessions", response_model=ChatSessionResponse)
-async def create_session(request: CreateSessionRequest):
+async def create_session(
+    request: CreateSessionRequest,
+    current_user: User = Depends(get_current_user),
+):
     """Create a new chat session."""
     try:
-        # Verify notebook exists
-        notebook = await Notebook.get(request.notebook_id)
-        if not notebook:
-            raise HTTPException(status_code=404, detail="Notebook not found")
+        # Verify the notebook exists and belongs to the caller (404 otherwise)
+        await get_owned_or_404(Notebook, request.notebook_id, current_user)
 
-        # Create new session
+        # Create new session, owned by the caller
         session = ChatSession(
             title=request.title
             or f"Chat Session {asyncio.get_event_loop().time():.0f}",
             model_override=request.model_override,
+            owner=current_user.id,
         )
         await session.save()
 
@@ -192,11 +224,14 @@ async def create_session(request: CreateSessionRequest):
 @router.get(
     "/chat/sessions/{session_id}", response_model=ChatSessionWithMessagesResponse
 )
-async def get_session(session_id: str):
+async def get_session(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+):
     """Get a specific session with its messages."""
     try:
-        # Get session (normalizes the ID and 404s if missing)
-        full_session_id, session = await get_session_or_404(session_id)
+        # Get session (normalizes the ID and 404s if missing or foreign)
+        full_session_id, session = await get_session_or_404(session_id, current_user)
 
         # Get session state from LangGraph to retrieve messages
         # Use sync get_state() in a thread since SqliteSaver doesn't support async
@@ -246,11 +281,15 @@ async def get_session(session_id: str):
 
 
 @router.put("/chat/sessions/{session_id}", response_model=ChatSessionResponse)
-async def update_session(session_id: str, request: UpdateSessionRequest):
+async def update_session(
+    session_id: str,
+    request: UpdateSessionRequest,
+    current_user: User = Depends(get_current_user),
+):
     """Update session title."""
     try:
-        # Get session (normalizes the ID and 404s if missing)
-        full_session_id, session = await get_session_or_404(session_id)
+        # Get session (normalizes the ID and 404s if missing or foreign)
+        full_session_id, session = await get_session_or_404(session_id, current_user)
 
         update_data = request.model_dump(exclude_unset=True)
 
@@ -293,11 +332,14 @@ async def update_session(session_id: str, request: UpdateSessionRequest):
 
 
 @router.delete("/chat/sessions/{session_id}", response_model=SuccessResponse)
-async def delete_session(session_id: str):
+async def delete_session(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+):
     """Delete a chat session."""
     try:
-        # Get session (normalizes the ID and 404s if missing)
-        _full_session_id, session = await get_session_or_404(session_id)
+        # Get session (normalizes the ID and 404s if missing or foreign)
+        _full_session_id, session = await get_session_or_404(session_id, current_user)
 
         await session.delete()
 
@@ -314,11 +356,17 @@ async def delete_session(session_id: str):
 
 
 @router.post("/chat/execute", response_model=ExecuteChatResponse)
-async def execute_chat(request: ExecuteChatRequest):
+async def execute_chat(
+    request: ExecuteChatRequest,
+    current_user: User = Depends(get_current_user),
+):
     """Execute a chat request and get AI response."""
     try:
-        # Verify session exists (normalizes the ID and 404s if missing)
-        full_session_id, session = await get_session_or_404(request.session_id)
+        # Verify session exists and belongs to the caller (normalizes the ID
+        # and 404s if missing or foreign)
+        full_session_id, session = await get_session_or_404(
+            request.session_id, current_user
+        )
 
         # Fetch notebook linked to this session
         notebook_query = await repo_query(
@@ -401,16 +449,25 @@ async def execute_chat(request: ExecuteChatRequest):
 
 
 @router.post("/chat/context", response_model=BuildContextResponse)
-async def build_context(request: BuildContextRequest):
+async def build_context(
+    request: BuildContextRequest,
+    current_user: User = Depends(get_current_user),
+):
     """Build context for a notebook based on context configuration."""
     try:
-        # Verify notebook exists
-        notebook = await Notebook.get(request.notebook_id)
-        if not notebook:
-            raise HTTPException(status_code=404, detail="Notebook not found")
+        # Verify the notebook exists and belongs to the caller (404 otherwise)
+        notebook = await get_owned_or_404(Notebook, request.notebook_id, current_user)
+
+        # Authorize every source/note id before any of their content is read.
+        resolved_sources, resolved_notes = await _resolve_context_records(
+            request.context_config, current_user
+        )
 
         context_data, total_content = await build_notebook_context(
-            notebook, request.context_config
+            notebook,
+            request.context_config,
+            resolved_sources=resolved_sources,
+            resolved_notes=resolved_notes,
         )
 
         char_count = len(total_content)

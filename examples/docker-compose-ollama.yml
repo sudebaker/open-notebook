@@ -44,13 +44,16 @@ services:
       - "8502:8502"
       - "5055:5055"
     environment:
-      # Encryption key and password. Put a generated key in a .env file next
-      # to this file (see .env.example). The fallback below is the public
-      # placeholder, kept so an install with no .env can still decrypt
-      # credentials. Replace it before saving provider keys. An empty
-      # password leaves authentication off.
+      # Encryption key. Put a generated key in a .env file next to this file
+      # (see .env.example). The fallback below is the public placeholder, kept
+      # so an install with no .env can still decrypt credentials. Replace it
+      # before saving provider keys.
       - OPEN_NOTEBOOK_ENCRYPTION_KEY=${OPEN_NOTEBOOK_ENCRYPTION_KEY:-change-me-to-a-secret-string}
-      - OPEN_NOTEBOOK_PASSWORD=${OPEN_NOTEBOOK_PASSWORD:-}
+
+      # First-run admin. Set both variables to create the admin unattended;
+      # otherwise the API logs a one-time setup token and the UI asks for it.
+      # - OPEN_NOTEBOOK_ADMIN_USER=admin
+      # - OPEN_NOTEBOOK_ADMIN_PASSWORD=change-me
 
       # Database connection
       - SURREAL_URL=ws://surrealdb:8000/rpc

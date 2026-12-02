@@ -17,6 +17,7 @@ tests/test_error_message_sanitization.py); a regression case for that
 guarantee is included at the bottom.
 """
 
+from contextlib import ExitStack
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -56,7 +57,7 @@ CASES = [
     ),
     ("sources", "api.routers.sources.repo_query", "GET", "/api/sources", None),
     ("notebooks", "api.routers.notebooks.repo_query", "GET", "/api/notebooks", None),
-    ("notes", "api.routers.notes.Note.get_all", "GET", "/api/notes", None),
+    ("notes", "api.routers.notes.Note.get_all_for_owner", "GET", "/api/notes", None),
     ("models", "api.routers.models.Model.get_all", "GET", "/api/models", None),
     (
         "commands",
@@ -144,7 +145,25 @@ CASES = [
     ids=[case[0] for case in CASES],
 )
 def test_configuration_error_maps_to_422(client, router, target, method, url, body):
-    with patch(target, new=AsyncMock(side_effect=_boom)):
+    with ExitStack() as stack:
+        if router == "search":
+            # The search endpoint resolves the caller's notebook scope before
+            # touching text_search; give it a scope so the mocked search is the
+            # call that raises (the scope resolver has its own error contract).
+            stack.enter_context(
+                patch(
+                    "api.routers.search.resolve_notebook_scope",
+                    new=AsyncMock(return_value=["notebook:1"]),
+                )
+            )
+        if router == "commands":
+            # Job access is checked before the status read, so authorize the
+            # synthetic job here: the case's subject is the typed error raised
+            # by get_command_status reaching the global handler.
+            stack.enter_context(
+                patch("api.routers.commands.assert_job_access", new=AsyncMock())
+            )
+        stack.enter_context(patch(target, new=AsyncMock(side_effect=_boom)))
         response = client.request(method, url, json=body)
 
     assert response.status_code == 422, (

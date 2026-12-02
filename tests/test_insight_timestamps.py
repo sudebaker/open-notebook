@@ -85,13 +85,14 @@ def _insight(created=None, updated=None) -> SourceInsight:
         id="source_insight:abc",
         insight_type="summary",
         content="Some insight",
+        owner="user:test",
         created=created,
         updated=updated,
     )
 
 
 def _source() -> Source:
-    return Source(id="source:xyz", title="A source")
+    return Source(id="source:xyz", title="A source", owner="user:test")
 
 
 class TestInsightTimestampSerialization:

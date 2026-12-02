@@ -52,8 +52,9 @@ When reporting, please include where relevant:
 Open Notebook is **self-hosted**: you run the API, frontend, and SurrealDB
 yourself, and you control the AI provider credentials. Please keep in mind:
 
-- The built-in password middleware (`OPEN_NOTEBOOK_PASSWORD`) is a basic access
-  control, not a full authentication system. See
+- The built-in session authentication (local accounts, server-side bearer
+  tokens) is a basic access control, not a full identity platform: there is no
+  SSO, MFA or per-content permission model yet. See
   [docs/5-CONFIGURATION/security.md](docs/5-CONFIGURATION/security.md) for
   hardening guidance (encryption key, reverse proxy, CORS, default credentials).
 - Misconfiguration of your own deployment (e.g. exposing SurrealDB with default

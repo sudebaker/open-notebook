@@ -1,8 +1,9 @@
 from typing import List
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 
+from api.auth import require_admin
 from api.models import (
     DefaultPromptResponse,
     DefaultPromptUpdate,
@@ -14,6 +15,7 @@ from api.models import (
 )
 from open_notebook.ai.models import Model
 from open_notebook.domain.transformation import DefaultPrompts, Transformation
+from open_notebook.domain.user import User
 from open_notebook.exceptions import InvalidInputError, OpenNotebookError
 from open_notebook.graphs.transformation import graph as transformation_graph
 
@@ -56,7 +58,10 @@ async def get_transformations():
 
 
 @router.post("/transformations", response_model=TransformationResponse)
-async def create_transformation(transformation_data: TransformationCreate):
+async def create_transformation(
+    transformation_data: TransformationCreate,
+    user: User = Depends(require_admin),
+):
     """Create a new transformation."""
     try:
         # Reject unknown model references up front (same check as execute);
@@ -158,7 +163,10 @@ async def get_default_prompt():
 
 
 @router.put("/transformations/default-prompt", response_model=DefaultPromptResponse)
-async def update_default_prompt(prompt_update: DefaultPromptUpdate):
+async def update_default_prompt(
+    prompt_update: DefaultPromptUpdate,
+    user: User = Depends(require_admin),
+):
     """Update the default transformation prompt."""
     try:
         default_prompts: DefaultPrompts = await DefaultPrompts.get_instance()  # type: ignore[assignment]
@@ -208,7 +216,9 @@ async def get_transformation(transformation_id: str):
     "/transformations/{transformation_id}", response_model=TransformationResponse
 )
 async def update_transformation(
-    transformation_id: str, transformation_update: TransformationUpdate
+    transformation_id: str,
+    transformation_update: TransformationUpdate,
+    user: User = Depends(require_admin),
 ):
     """Update a transformation."""
     try:
@@ -254,7 +264,9 @@ async def update_transformation(
 
 
 @router.delete("/transformations/{transformation_id}")
-async def delete_transformation(transformation_id: str):
+async def delete_transformation(
+    transformation_id: str, user: User = Depends(require_admin)
+):
     """Delete a transformation."""
     try:
         transformation = await Transformation.get(transformation_id)

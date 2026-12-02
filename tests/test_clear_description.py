@@ -48,7 +48,8 @@ def test_update_notebook_description(client, payload, expected):
     notebook = _notebook()
     with (
         patch(
-            "api.routers.notebooks.Notebook.get", new=AsyncMock(return_value=notebook)
+            "api.routers.notebooks.get_owned_or_404",
+            new=AsyncMock(return_value=notebook),
         ),
         patch.object(Notebook, "save", new=AsyncMock()) as mock_save,
         patch("api.routers.notebooks.repo_query", new=AsyncMock(return_value=[])),

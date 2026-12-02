@@ -16,6 +16,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from open_notebook.exceptions import NotFoundError
+
 
 @pytest.fixture
 def client():
@@ -25,7 +27,13 @@ def client():
 
 
 def _notebook(**overrides):
-    defaults = dict(id="notebook:1", name="My Notebook")
+    defaults = dict(
+        id="notebook:1",
+        name="My Notebook",
+        # conftest's authenticate_default_user overrides get_current_user with
+        # default_user, whose id is "user:test".
+        owner="user:test",
+    )
     defaults.update(overrides)
     nb = SimpleNamespace(**defaults)
     nb.get_sources = AsyncMock(return_value=[])
@@ -34,7 +42,7 @@ def _notebook(**overrides):
 
 
 def _source(source_id="source:s1", context=None):
-    src = SimpleNamespace(id=source_id)
+    src = SimpleNamespace(id=source_id, owner="user:test")
     src.get_context = AsyncMock(
         return_value=context if context is not None else {"id": source_id, "title": "T"}
     )
@@ -42,7 +50,7 @@ def _source(source_id="source:s1", context=None):
 
 
 def _note(note_id="note:n1", context=None):
-    note = SimpleNamespace(id=note_id)
+    note = SimpleNamespace(id=note_id, owner="user:test")
     # Note.get_context is synchronous in the router code.
     note.get_context = MagicMock(
         return_value=context if context is not None else {"id": note_id, "title": "N"}
@@ -66,7 +74,11 @@ async def test_config_string_matching_semantics(client):
     note_full = _note("note:n2", {"id": "note:n2", "content": "note body"})
 
     async def get_source(full_id):
-        return {"source:s2": source_short, "source:s3": source_long}[full_id]
+        return {
+            "source:s1": _source("source:s1"),
+            "source:s2": source_short,
+            "source:s3": source_long,
+        }[full_id]
 
     with (
         patch(PATCH_NOTEBOOK, new=AsyncMock(return_value=_notebook())),
@@ -140,13 +152,17 @@ async def test_config_bare_ids_get_table_prefix(client):
 
 
 @pytest.mark.asyncio
-async def test_config_missing_source_is_skipped(client):
-    """A source lookup failure skips that source, not the whole request."""
+async def test_config_missing_source_returns_404(client):
+    """A missing source id is reported like a foreign one (404, not skipped).
+
+    Ownership is resolved before the builder runs, so an unknown id can no
+    longer be silently dropped from the context.
+    """
     ok_source = _source("source:ok")
 
     async def get_source(full_id):
         if full_id == "source:missing":
-            raise Exception("not found")
+            raise NotFoundError(f"source with id {full_id} not found")
         return ok_source
 
     with (
@@ -164,8 +180,8 @@ async def test_config_missing_source_is_skipped(client):
             },
         )
 
-    assert response.status_code == 200
-    assert response.json()["context"]["sources"] == [{"id": "source:ok", "title": "T"}]
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Source not found"
 
 
 @pytest.mark.asyncio

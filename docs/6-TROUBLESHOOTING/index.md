@@ -13,7 +13,7 @@ Find your problem by the message you see, then follow the link. If you don't hav
 | "Unable to Connect to API Server" | [Connection Issues](connection-issues.md#unable-to-connect-to-api-server) |
 | "Unable to connect to server. Please check if the API is running." (login page) | [Connection Issues](connection-issues.md#unable-to-connect-to-api-server) |
 | "Database Connection Failed" | [Connection Issues](connection-issues.md#database-connection-failed) |
-| "Invalid password" | [Connection Issues → Login problems](connection-issues.md#login-problems) |
+| "Invalid username or password" | [Connection Issues → Login problems](connection-issues.md#login-problems) |
 | "Encryption key not configured" | [AI & Chat Issues](ai-chat-issues.md#encryption-key-not-configured) |
 | "Decryption Error" on a credential | [AI & Chat Issues](ai-chat-issues.md#decryption-error) |
 | "Environment Variables Detected" | [AI & Chat Issues](ai-chat-issues.md#environment-variables-detected) |
@@ -55,7 +55,7 @@ Read the logs with `docker compose logs open_notebook` (API, worker and frontend
 | `Configured … engine '…' is selected in Content Settings but its runtime is not available` | [Processing Issues](processing-issues.md#the-selected-engine-isnt-used) |
 | `gave up: worker entered FATAL state` / `exited: worker` | [Processing Issues](processing-issues.md#sources-stay-queued-waiting-to-be-processed) |
 | `[entrypoint] WARNING: ... install FAILED` | [Quick Fixes #11](quick-fixes.md#11-slow-first-start-or-download-timeouts) |
-| `CORS_ORIGINS is not set — API accepts cross-origin requests from any origin` | A reminder, not an error. See [Security → CORS Origins](../5-CONFIGURATION/security.md#cors-origins) |
+| `CORS_ORIGINS is not set — the API accepts browser cross-origin requests only from localhost and from pages on the same host the API is reached at…` | A reminder, not an error. See [Security → CORS Origins](../5-CONFIGURATION/security.md#cors-origins) |
 | `[SSL: CERTIFICATE_VERIFY_FAILED]` | [Connection Issues → SSL errors](connection-issues.md#ssl-errors-with-a-provider) |
 
 ---
@@ -82,7 +82,7 @@ docker compose logs --since 10m open_notebook | grep -iE "error|warning|critical
 docker compose exec open_notebook sh -c 'printenv | cut -d= -f1 | grep -E "OPEN_NOTEBOOK|SURREAL|API_URL|ESPERANTO"'   # names only
 ```
 
-When you share output in an issue or a chat, never include the values of `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `OPEN_NOTEBOOK_PASSWORD` or `SURREAL_PASSWORD`.
+When you share output in an issue or a chat, never include the values of `OPEN_NOTEBOOK_ENCRYPTION_KEY`, `OPEN_NOTEBOOK_ADMIN_PASSWORD`, a session token or `SURREAL_PASSWORD`.
 
 Settings belong under the `open_notebook` service's `environment:` block and take effect with `docker compose up -d`; `docker compose restart` keeps the old environment, and a variable that is only in `.env` doesn't reach the container. All variables: [Environment Reference](../5-CONFIGURATION/environment-reference.md).
 

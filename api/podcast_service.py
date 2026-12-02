@@ -44,8 +44,13 @@ class PodcastService:
         notebook_id: Optional[str] = None,
         content: Optional[str] = None,
         briefing_suffix: Optional[str] = None,
+        user_id: Optional[str] = None,
     ) -> str:
-        """Submit a podcast generation job for background processing"""
+        """Submit a podcast generation job for background processing.
+
+        ``user_id`` is the requesting account: the worker stamps it on the
+        episode it creates, so the new episode belongs to the caller.
+        """
         try:
             # Validate episode profile exists
             episode_profile = await EpisodeProfile.get_by_name(episode_profile_name)
@@ -113,6 +118,7 @@ class PodcastService:
                 "episode_name": episode_name,
                 "content": str(content),
                 "briefing_suffix": briefing_suffix,
+                "user_id": user_id,
             }
 
             # Ensure command modules are imported before submitting
@@ -169,24 +175,20 @@ class PodcastService:
             raise HTTPException(status_code=500, detail="Failed to get job status")
 
     @staticmethod
-    async def list_episodes() -> list:
-        """List all podcast episodes"""
+    async def list_episodes(owner_id: str) -> list[PodcastEpisode]:
+        """List the podcast episodes owned by ``owner_id``.
+
+        The owner filter runs in SQL (``get_all_for_owner``); caller
+        authorization happens at the API boundary.
+        """
         try:
-            episodes = await PodcastEpisode.get_all(order_by="created desc")
+            episodes = await PodcastEpisode.get_all_for_owner(
+                owner_id, order_by="created desc"
+            )
             return episodes
         except Exception as e:
             logger.error(f"Failed to list podcast episodes: {e}")
             raise HTTPException(status_code=500, detail="Failed to list episodes")
-
-    @staticmethod
-    async def get_episode(episode_id: str) -> PodcastEpisode:
-        """Get a specific podcast episode"""
-        try:
-            episode = await PodcastEpisode.get(episode_id)
-            return episode
-        except Exception as e:
-            logger.error(f"Failed to get podcast episode {episode_id}: {e}")
-            raise HTTPException(status_code=404, detail="Episode not found")
 
 
 class DefaultProfiles:

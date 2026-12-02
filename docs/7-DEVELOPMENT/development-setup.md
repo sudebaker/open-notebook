@@ -51,9 +51,28 @@ OPEN_NOTEBOOK_ENCRYPTION_KEY=some-local-dev-secret
 
 Leave `SURREAL_USER` / `SURREAL_PASSWORD` as they are (`root` / `root`). `make database` starts SurrealDB through `docker-compose.yml`, which reads the same `.env`, so the database and the API always use the same credentials.
 
-`OPEN_NOTEBOOK_PASSWORD` is unset by default, which disables the API password. Set it if you want to test the login flow.
-
 The API loads `.env` itself (`load_dotenv()` in `api/main.py`); `make api` and `make worker-start` also pass `--env-file .env`.
+
+### First run: create the admin
+
+A fresh database has no accounts. On startup the API prints a one-time setup token at WARNING level:
+
+```
+FIRST-RUN SETUP REQUIRED. Enter this one-time setup token in the UI: <token>
+```
+
+Open the frontend, choose the admin username and password, and paste the token. The setup call creates the admin and assigns every pre-existing content row to it in one transaction. Restarting the API while no account exists prints a fresh token; the old one stops working.
+
+For an unattended dev environment, pre-create the admin instead with both variables under the `open_notebook` service or in `.env`:
+
+```bash
+OPEN_NOTEBOOK_ADMIN_USER=admin
+OPEN_NOTEBOOK_ADMIN_PASSWORD=a-local-dev-password
+```
+
+The username is 3–64 characters from `a-z`, `0-9`, `.`, `_` and `-` (it is lowercased); the password is at least 8 characters. Set both or neither. An invalid pair logs a warning and falls back to the setup token.
+
+There is no shared password any more: `OPEN_NOTEBOOK_PASSWORD` is removed. Old password-derived tokens and sessions do not work after the upgrade, so sign in with an account. Upgrading an existing installation also needs a database backup first — see [Security](../5-CONFIGURATION/security.md#upgrading-from-the-shared-password).
 
 ## 3. Start the stack
 

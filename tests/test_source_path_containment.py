@@ -26,6 +26,9 @@ def make_source(file_path=None, **overrides):
         id="source:test123",
         title="Test Source",
         asset=Asset(file_path=file_path) if file_path else None,
+        # The conftest session belongs to user:test; download paths require
+        # the source to be owned by the caller.
+        owner="user:test",
     )
     defaults.update(overrides)
     return Source(**defaults)
@@ -97,7 +100,9 @@ class TestIsSourceFileAvailableRejectsSiblingDirectoryBypass:
 
 class TestResolveSourceFileRejectsSiblingDirectoryBypass:
     @pytest.mark.asyncio
-    async def test_sibling_directory_raises_403(self, tmp_path, monkeypatch):
+    async def test_sibling_directory_raises_403(
+        self, tmp_path, monkeypatch, default_user
+    ):
         real_root = tmp_path / "uploads"
         real_root.mkdir()
         monkeypatch.setattr("api.routers.sources.UPLOADS_FOLDER", str(real_root))
@@ -114,12 +119,12 @@ class TestResolveSourceFileRejectsSiblingDirectoryBypass:
             from fastapi import HTTPException
 
             with pytest.raises(HTTPException) as exc_info:
-                await _resolve_source_file("source:test123")
+                await _resolve_source_file("source:test123", default_user)
             assert exc_info.value.status_code == 403
 
     @pytest.mark.asyncio
     async def test_file_genuinely_inside_uploads_folder_resolves(
-        self, tmp_path, monkeypatch
+        self, tmp_path, monkeypatch, default_user
     ):
         real_root = tmp_path / "uploads"
         real_root.mkdir()
@@ -132,7 +137,9 @@ class TestResolveSourceFileRejectsSiblingDirectoryBypass:
         with patch(
             "api.routers.sources.Source.get", new=AsyncMock(return_value=source)
         ):
-            resolved_path, filename = await _resolve_source_file("source:test123")
+            resolved_path, filename = await _resolve_source_file(
+                "source:test123", default_user
+            )
 
         assert filename == "document.pdf"
         assert resolved_path == str(legit_file.resolve())

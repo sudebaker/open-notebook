@@ -8,7 +8,7 @@ import { Input } from "./meta";
 
 export function generate(input: Input): Output {
   const services: Services = [];
-  const appPassword = input.appPassword || randomPassword();
+  const adminPassword = input.adminPassword || randomPassword();
   const databasePassword = randomPassword();
   const encryptionKey = randomString(64);
 
@@ -49,7 +49,8 @@ export function generate(input: Input): Output {
         `API_URL=https://$(PRIMARY_DOMAIN)`,
         `INTERNAL_API_URL=http://localhost:5055`,
         `OPEN_NOTEBOOK_ENCRYPTION_KEY=${encryptionKey}`,
-        `OPEN_NOTEBOOK_PASSWORD=${appPassword}`,
+        `OPEN_NOTEBOOK_ADMIN_USER=admin`,
+        `OPEN_NOTEBOOK_ADMIN_PASSWORD=${adminPassword}`,
         `SURREAL_URL=ws://$(PROJECT_NAME)_${input.databaseServiceName}:8000/rpc`,
         `SURREAL_USER=root`,
         `SURREAL_PASSWORD=${databasePassword}`,

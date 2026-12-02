@@ -37,9 +37,17 @@ class TestGenericCommandSubmissionRemoved:
         assert response.status_code == 405
 
     def test_job_status_endpoint_still_available(self, client):
-        with patch(
-            "api.routers.commands.CommandService.get_command_status",
-            new=AsyncMock(return_value={"job_id": "command:abc", "status": "queued"}),
+        with (
+            patch(
+                "api.routers.commands.assert_job_access",
+                new=AsyncMock(),
+            ),
+            patch(
+                "api.routers.commands.CommandService.get_command_status",
+                new=AsyncMock(
+                    return_value={"job_id": "command:abc", "status": "queued"}
+                ),
+            ),
         ):
             response = client.get("/api/commands/jobs/command:abc")
         assert response.status_code == 200

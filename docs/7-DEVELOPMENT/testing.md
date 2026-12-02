@@ -23,11 +23,14 @@ The backend suite needs **no running SurrealDB, worker or AI provider**. CI runs
 
 `tests/` is flat: one `test_<topic>.py` per feature or regression (about 70 files), for example `test_sources_api.py`, `test_credentials_api.py`, `test_ask_graph.py`, `test_crud_404.py`. There are no `unit/` or `integration/` subfolders. Name a new file after what it covers, or add to the existing file for that area.
 
-`tests/conftest.py` has no shared fixtures. It only:
+`tests/conftest.py` keeps API tests focused on their subject without a database. It:
 
-- sets `OPEN_NOTEBOOK_PASSWORD=""` before anything is imported, so the auth middleware is disabled in tests;
 - loads the repo's `.env` if it exists;
-- puts the repo root on `sys.path`.
+- puts the repo root on `sys.path`;
+- overrides `get_current_user` with a synthetic admin (`default_user`) for every test, so routes see an authenticated caller without a session row;
+- exposes `member_user`, `auth_as` and `no_auth_override` for tests that need another role or the real dependency, and clears the session cache around each test.
+
+Auth, ownership and CORS tests use those fixtures; the full isolation matrix lives in `tests/test_multi_user_isolation.py`.
 
 pytest-asyncio runs in its default (strict) mode, so async tests need `@pytest.mark.asyncio`.
 

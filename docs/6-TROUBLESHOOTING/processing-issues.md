@@ -47,7 +47,7 @@ docker compose logs open_notebook | grep -iE "content-core extraction failed|Sou
 curl -s http://localhost:5055/api/sources/<source_id>/status
 ```
 
-(Add `-H "Authorization: Bearer <password>"` if a password is set.) The source id is in the browser address bar when you open the source.
+(Add `-H "Authorization: Bearer <session-token>"` from a login.) The source id is in the browser address bar when you open the source.
 
 | Reason | Cause | Fix |
 |--------|-------|-----|

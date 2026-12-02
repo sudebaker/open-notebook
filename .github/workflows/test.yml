@@ -41,6 +41,62 @@ jobs:
           name: backend-coverage
           path: coverage.xml
 
+  db-backed:
+    name: DB-Backed Tests
+    runs-on: ubuntu-latest
+    env:
+      SURREAL_URL: ws://127.0.0.1:8000/rpc
+      SURREAL_USER: root
+      SURREAL_PASSWORD: root
+      SURREAL_NAMESPACE: test
+      SURREAL_DATABASE: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Start SurrealDB v2
+        # GitHub's service containers cannot pass a command to this image (its
+        # CMD is empty), so it is started explicitly on the runner network.
+        run: |
+          docker run -d --name surrealdb \
+            -p 8000:8000 \
+            surrealdb/surrealdb:v2 \
+            start --log warn --user root --pass root memory
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs surrealdb
+          exit 1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Run DB-backed tests
+        run: |
+          uv run pytest -v \
+            tests/test_setup_flow.py \
+            tests/test_admin_users_api.py \
+            tests/test_migration_31_user_session.py \
+            tests/test_migration_32_owner.py \
+            tests/test_user_session_domain.py \
+            tests/test_ownership_wrong_table.py \
+            tests/test_owner_queries_db.py
+
+      - name: Stop SurrealDB
+        if: always()
+        run: docker rm -f surrealdb || true
+
   backend-lint:
     name: Backend Lint
     runs-on: ubuntu-latest

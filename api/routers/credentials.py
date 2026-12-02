@@ -20,10 +20,11 @@ NEVER returns actual API key values - only metadata.
 
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from loguru import logger
 from pydantic import SecretStr
 
+from api.auth import require_admin
 from api.credentials_service import (
     credential_to_response,
     discover_with_config,
@@ -60,6 +61,7 @@ from api.models import (
 )
 from open_notebook.database.repository import ensure_record_id, repo_delete, repo_query
 from open_notebook.domain.credential import Credential
+from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     NotFoundError,
     OpenNotebookError,
@@ -120,6 +122,7 @@ async def get_env_status():
 @router.get("", response_model=List[CredentialResponse])
 async def list_credentials(
     provider: Optional[str] = Query(None, description="Filter by provider"),
+    user: User = Depends(require_admin),
 ):
     """List all credentials, optionally filtered by provider."""
     try:
@@ -145,7 +148,9 @@ async def list_credentials(
 
 
 @router.get("/by-provider/{provider}", response_model=List[CredentialResponse])
-async def list_credentials_by_provider(provider: str):
+async def list_credentials_by_provider(
+    provider: str, user: User = Depends(require_admin)
+):
     """List all credentials for a specific provider."""
     try:
         credentials = await Credential.get_by_provider(provider.lower())
@@ -166,7 +171,9 @@ async def list_credentials_by_provider(provider: str):
 
 
 @router.post("", response_model=CredentialResponse, status_code=201)
-async def create_credential(request: CreateCredentialRequest):
+async def create_credential(
+    request: CreateCredentialRequest, user: User = Depends(require_admin)
+):
     """Create a new credential."""
     try:
         require_encryption_key()
@@ -219,7 +226,7 @@ async def create_credential(request: CreateCredentialRequest):
 
 
 @router.get("/{credential_id}", response_model=CredentialResponse)
-async def get_credential(credential_id: str):
+async def get_credential(credential_id: str, user: User = Depends(require_admin)):
     """Get a specific credential by ID. Never returns api_key."""
     try:
         cred = await Credential.get(credential_id)
@@ -235,7 +242,11 @@ async def get_credential(credential_id: str):
 
 
 @router.put("/{credential_id}", response_model=CredentialResponse)
-async def update_credential(credential_id: str, request: UpdateCredentialRequest):
+async def update_credential(
+    credential_id: str,
+    request: UpdateCredentialRequest,
+    user: User = Depends(require_admin),
+):
     """Update an existing credential."""
     try:
         require_encryption_key()
@@ -323,6 +334,7 @@ async def delete_credential(
     migrate_to: Optional[str] = Query(
         None, description="Migrate linked models to this credential ID"
     ),
+    user: User = Depends(require_admin),
 ):
     """
     Delete a credential.
@@ -424,13 +436,15 @@ async def delete_credential(
 
 
 @router.post("/{credential_id}/test")
-async def test_credential(credential_id: str):
+async def test_credential(credential_id: str, user: User = Depends(require_admin)):
     """Test connection using this credential's configuration."""
     return await svc_test_credential(credential_id)
 
 
 @router.post("/{credential_id}/discover", response_model=DiscoverModelsResponse)
-async def discover_models_for_credential(credential_id: str):
+async def discover_models_for_credential(
+    credential_id: str, user: User = Depends(require_admin)
+):
     """Discover available models using this credential's API key."""
     try:
         cred = await Credential.get(credential_id)
@@ -463,7 +477,9 @@ async def discover_models_for_credential(credential_id: str):
 
 @router.post("/{credential_id}/register-models", response_model=RegisterModelsResponse)
 async def register_models_for_credential(
-    credential_id: str, request: RegisterModelsRequest
+    credential_id: str,
+    request: RegisterModelsRequest,
+    user: User = Depends(require_admin),
 ):
     """Register discovered models and link them to this credential."""
     try:
@@ -484,7 +500,7 @@ async def register_models_for_credential(
 
 
 @router.post("/migrate-from-provider-config")
-async def migrate_from_provider_config():
+async def migrate_from_provider_config(user: User = Depends(require_admin)):
     """Migrate existing ProviderConfig data to individual credential records."""
     try:
         return await svc_migrate_from_provider_config()
@@ -504,14 +520,11 @@ async def migrate_from_provider_config():
 
 
 @router.post("/migrate-encryption")
-async def migrate_encryption():
+async def migrate_encryption(user: User = Depends(require_admin)):
     """Re-encrypt stored API keys into the versioned PBKDF2 format.
 
-    Inherits the global password auth with no exemption: when
-    OPEN_NOTEBOOK_PASSWORD is unset, auth is disabled instance-wide and
-    this endpoint is reachable by anyone with network access, exactly like
-    the other migration endpoints. Set a password before running the pass
-    on a shared network.
+    Inherits the router-level session requirement with no exemption, like
+    the other migration endpoints: only an authenticated account can run it.
     """
     try:
         return await svc_migrate_encryption_scheme()
@@ -529,7 +542,7 @@ async def migrate_encryption():
 
 
 @router.post("/migrate-from-env")
-async def migrate_from_env():
+async def migrate_from_env(user: User = Depends(require_admin)):
     """Migrate API keys from environment variables to credential records."""
     try:
         return await svc_migrate_from_env()

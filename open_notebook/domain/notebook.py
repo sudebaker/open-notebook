@@ -10,7 +10,7 @@ from surreal_commands import submit_command
 from surrealdb import RecordID
 
 from open_notebook.database.repository import ensure_record_id, repo_query
-from open_notebook.domain.base import ObjectModel
+from open_notebook.domain.base import ObjectModel, OwnedObjectModel
 from open_notebook.exceptions import (
     DatabaseOperationError,
     InvalidInputError,
@@ -33,7 +33,7 @@ def _is_transaction_conflict(error: BaseException) -> bool:
     return any("can be retried" in str(err).lower() for err in (error, cause) if err)
 
 
-class Notebook(ObjectModel):
+class Notebook(OwnedObjectModel):
     table_name: ClassVar[str] = "notebook"
     name: str
     description: str
@@ -356,14 +356,14 @@ class SourceEmbedding(ObjectModel):
             raise DatabaseOperationError(e)
 
 
-class SourceInsight(ObjectModel):
+class SourceInsight(OwnedObjectModel):
     table_name: ClassVar[str] = "source_insight"
     insight_type: str
     content: str
 
     @classmethod
     async def get_for_sources(
-        cls, source_ids: List[str]
+        cls, source_ids: List[str], owner_id: Optional[str] = None
     ) -> Dict[str, List["SourceInsight"]]:
         """
         Batch-fetch insights for many sources in a single query.
@@ -372,15 +372,24 @@ class SourceInsight(ObjectModel):
         per source - fine for one source, but O(n) round trips (each paying
         its own connection setup - no pooling in the repository layer) when
         a caller loops over every source in a notebook.
+
+        ``owner_id=None`` keeps the historical unfiltered behaviour for
+        internal callers and unit tests; every API caller must pass the
+        authenticated user so one account's insights never leak into
+        another's context.
         """
         grouped: Dict[str, List[SourceInsight]] = {sid: [] for sid in source_ids if sid}
         if not grouped:
             return grouped
+        query = "SELECT * FROM source_insight WHERE source IN $source_ids"
+        params: Dict[str, Any] = {
+            "source_ids": [ensure_record_id(sid) for sid in grouped]
+        }
+        if owner_id:
+            query += " AND owner = $owner_id"
+            params["owner_id"] = ensure_record_id(owner_id)
         try:
-            result = await repo_query(
-                "SELECT * FROM source_insight WHERE source IN $source_ids",
-                {"source_ids": [ensure_record_id(sid) for sid in grouped]},
-            )
+            result = await repo_query(query, params)
         except Exception as e:
             logger.error(f"Error batch-fetching insights for sources: {str(e)}")
             logger.exception(e)
@@ -410,6 +419,9 @@ class SourceInsight(ObjectModel):
             title=f"{self.insight_type} from source {source.title}",
             content=self.content,
             note_type="ai",
+            # An insight is derived from (and owned by the same account as)
+            # its source; the note must not fall out of that boundary.
+            owner=self.owner,
         )
         await note.save()
         if notebook_id:
@@ -447,7 +459,7 @@ def is_replaceable_source_title(
     return title == fallback_source_title(url, file_path)
 
 
-class Source(ObjectModel):
+class Source(OwnedObjectModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     table_name: ClassVar[str] = "source"
@@ -559,14 +571,20 @@ class Source(ObjectModel):
             logger.exception(e)
             raise DatabaseOperationError(f"Failed to count chunks for source: {str(e)}")
 
-    async def get_insights(self) -> List[SourceInsight]:
+    async def get_insights(self, owner_id: Optional[str] = None) -> List[SourceInsight]:
+        """Fetch this source's insights, optionally scoped to one owner.
+
+        ``owner_id=None`` keeps the historical unfiltered behaviour for
+        internal callers and unit tests; every API caller must pass the
+        authenticated user.
+        """
+        query = "SELECT * FROM source_insight WHERE source=$id"
+        params: Dict[str, Any] = {"id": ensure_record_id(self.id)}
+        if owner_id:
+            query += " AND owner = $owner_id"
+            params["owner_id"] = ensure_record_id(owner_id)
         try:
-            result = await repo_query(
-                """
-                SELECT * FROM source_insight WHERE source=$id
-                """,
-                {"id": ensure_record_id(self.id)},
-            )
+            result = await repo_query(query, params)
             return [SourceInsight(**insight) for insight in result]
         except Exception as e:
             logger.error(f"Error fetching insights for source {self.id}: {str(e)}")
@@ -579,9 +597,13 @@ class Source(ObjectModel):
         await Notebook.get(notebook_id)  # raises NotFoundError if invalid/missing
         return await self.relate("reference", notebook_id)
 
-    async def vectorize(self) -> str:
+    async def vectorize(self, user_id: Optional[str] = None) -> str:
         """
         Submit vectorization as a background job using the embed_source command.
+
+        ``user_id`` is the account the embedding job acts for; the API and the
+        commands that fan out child jobs pass it so the job is scoped to the
+        same user as the source.
 
         This method leverages the job-based architecture to prevent HTTP connection
         pool exhaustion when processing large documents. The embed_source command:
@@ -607,7 +629,7 @@ class Source(ObjectModel):
             command_id = submit_command(
                 "open_notebook",
                 "embed_source",
-                {"source_id": str(self.id)},
+                {"source_id": str(self.id), "user_id": user_id},
             )
 
             command_id_str = str(command_id)
@@ -625,7 +647,9 @@ class Source(ObjectModel):
             logger.exception(e)
             raise DatabaseOperationError(e)
 
-    async def add_insight(self, insight_type: str, content: str) -> str:
+    async def add_insight(
+        self, insight_type: str, content: str, user_id: Optional[str] = None
+    ) -> str:
         """
         Submit insight creation as an async command (fire-and-forget).
 
@@ -640,6 +664,9 @@ class Source(ObjectModel):
         Args:
             insight_type: Type/category of the insight
             content: The insight content text
+            user_id: Owner to stamp on the insight. Commands forward the job's
+                user here; legacy jobs queued without one fall back to the
+                source's owner inside the create_insight command.
 
         Returns:
             command_id for optional tracking
@@ -667,6 +694,7 @@ class Source(ObjectModel):
                     "source_id": str(self.id),
                     "insight_type": insight_type,
                     "content": content,
+                    "user_id": user_id,
                 },
             )
             logger.info(
@@ -752,7 +780,7 @@ class Source(ObjectModel):
         return deleted
 
 
-class Note(ObjectModel):
+class Note(OwnedObjectModel):
     table_name: ClassVar[str] = "note"
     title: Optional[str] = None
     note_type: Optional[Literal["human", "ai"]] = None
@@ -765,12 +793,15 @@ class Note(ObjectModel):
             raise InvalidInputError("Note content cannot be empty")
         return v
 
-    async def save(self) -> Optional[str]:
+    async def save(self, user_id: Optional[str] = None) -> Optional[str]:
         """
         Save the note and submit embedding command.
 
         Overrides ObjectModel.save() to submit an async embed_note command
         after saving, instead of inline embedding.
+
+        ``user_id`` is forwarded to that child job so the embedding work is
+        scoped to the note's account.
 
         Returns:
             Optional[str]: The command_id if embedding was submitted, None
@@ -790,7 +821,7 @@ class Note(ObjectModel):
                 command_id = submit_command(
                     "open_notebook",
                     "embed_note",
-                    {"note_id": str(self.id)},
+                    {"note_id": str(self.id), "user_id": user_id},
                 )
                 logger.debug(f"Submitted embed_note command {command_id} for {self.id}")
                 return command_id
@@ -819,9 +850,9 @@ class Note(ObjectModel):
             )
 
 
-class ChatSession(ObjectModel):
+class ChatSession(OwnedObjectModel):
     table_name: ClassVar[str] = "chat_session"
-    nullable_fields: ClassVar[set[str]] = {"model_override"}
+    nullable_fields: ClassVar[set[str]] = {"model_override", "owner"}
     title: Optional[str] = None
     model_override: Optional[str] = None
 
@@ -836,18 +867,53 @@ class ChatSession(ObjectModel):
         return await self.relate("refers_to", source_id)
 
 
-async def resolve_notebook_scope(notebook_ids: List[str]) -> List[str]:
-    """Validate a notebook scope before it reaches text_search / vector_search.
+async def resolve_notebook_scope(notebook_ids: List[str], owner_id: str) -> List[str]:
+    """Resolve a search scope to notebooks owned by ``owner_id``.
 
-    Every id must be a well-formed `notebook:<key>` id naming an existing
-    notebook: a typo would otherwise silently return an empty result set that
-    is indistinguishable from "no matches". Existence is checked with one query
-    for the whole list. Returns the ids unchanged (empty list = whole knowledge
-    base). Raises InvalidInputError for malformed ids, NotFoundError for
-    unknown notebooks.
+    An empty request scope means "the caller's notebooks" (the same rows as
+    :meth:`Notebook.get_all_for_owner`), never the whole knowledge base: in a
+    multi-user deployment a missing scope must not fall back to the global
+    corpus. A user with no notebooks therefore gets an empty scope and the
+    search returns no results.
+
+    Explicit ids keep the historical validation: every id must be a
+    well-formed ``notebook:<key>`` id. Existence is checked with one
+    owner-filtered query for the whole list, so a missing id, an id owned by
+    another account and an ownerless id are indistinguishable and raise the
+    same NotFoundError (the ownership contract: 404, never 403).
+
+    ``owner_id`` is bound with ``ensure_record_id`` because SurrealDB does not
+    compare a ``record<user>`` column against a plain string (see
+    ``api.ownership.owner_filter_id``).
+
+    Raises InvalidInputError for malformed ids or an empty owner, NotFoundError
+    for ids the caller does not own, DatabaseOperationError on a query failure.
     """
+    if not owner_id:
+        raise InvalidInputError("owner_id cannot be empty")
+
+    owner = ensure_record_id(owner_id)
+
     if not notebook_ids:
-        return []
+        try:
+            rows = await repo_query(
+                "SELECT VALUE id FROM notebook WHERE owner = $owner_id",
+                {"owner_id": owner},
+            )
+        except Exception as e:
+            # Same contract as text_search / vector_search: log the raw driver
+            # error here, surface a typed error to the API layer.
+            logger.error(f"Error resolving notebook scope: {str(e)}")
+            logger.exception(e)
+            raise DatabaseOperationError("Failed to resolve notebook scope")
+        # `SELECT VALUE` yields bare ids: RecordID objects from the driver (or
+        # a test double) and plain strings elsewhere. Normalise to the
+        # `table:key` form without `str(RecordID)`, which adds angle brackets
+        # around keys that are not plain identifiers.
+        return [
+            f"{row.table_name}:{row.id}" if isinstance(row, RecordID) else str(row)
+            for row in rows or []
+        ]
 
     # Only notebook ids are accepted: a source or note id would fail the typed
     # record<notebook> parameter inside SurrealDB instead of returning cleanly,
@@ -867,7 +933,8 @@ async def resolve_notebook_scope(notebook_ids: List[str]) -> List[str]:
 
     try:
         rows = await repo_query(
-            "SELECT id FROM notebook WHERE id IN $ids", {"ids": record_ids}
+            "SELECT id FROM notebook WHERE id IN $ids AND owner = $owner_id",
+            {"ids": record_ids, "owner_id": owner},
         )
     except Exception as e:
         # Same contract as text_search / vector_search: log the raw driver

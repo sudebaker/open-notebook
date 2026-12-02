@@ -1,3 +1,5 @@
+from typing import Optional
+
 from ai_prompter import Prompter
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
@@ -22,6 +24,8 @@ class TransformationState(TypedDict):
     source: Source
     transformation: Transformation
     output: str
+    # Account the job acts for; stamped on any insight it creates.
+    user_id: Optional[str]
 
 
 async def run_transformation(state: dict, config: RunnableConfig) -> dict:
@@ -92,7 +96,11 @@ async def run_transformation(state: dict, config: RunnableConfig) -> dict:
             )
 
         if source:
-            await source.add_insight(transformation.title, cleaned_content)
+            await source.add_insight(
+                transformation.title,
+                cleaned_content,
+                user_id=state.get("user_id"),
+            )
 
         return {
             "output": cleaned_content,

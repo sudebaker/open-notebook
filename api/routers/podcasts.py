@@ -1,16 +1,20 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from loguru import logger
 from pydantic import BaseModel
 
+from api.auth import get_current_user
+from api.ownership import assert_job_access, get_owned_or_404
 from api.podcast_service import (
     PodcastGenerationRequest,
     PodcastGenerationResponse,
     PodcastService,
 )
 from open_notebook.ai.models import Model
+from open_notebook.domain.notebook import Notebook
+from open_notebook.domain.user import User
 from open_notebook.exceptions import OpenNotebookError
 from open_notebook.podcasts.audio_paths import resolve_contained_audio_path
 from open_notebook.podcasts.models import PodcastEpisode
@@ -122,12 +126,21 @@ class PodcastEpisodeResponse(BaseModel):
 
 
 @router.post("/podcasts/generate", response_model=PodcastGenerationResponse)
-async def generate_podcast(request: PodcastGenerationRequest):
+async def generate_podcast(
+    request: PodcastGenerationRequest,
+    current_user: User = Depends(get_current_user),
+):
     """
     Generate a podcast episode using Episode Profiles.
     Returns immediately with job ID for status tracking.
     """
     try:
+        # A notebook the caller cannot see is indistinguishable from a
+        # missing one (404), and the job is never queued: submit_generation_job
+        # would otherwise build the episode from that notebook's sources.
+        if request.notebook_id:
+            await get_owned_or_404(Notebook, request.notebook_id, current_user)
+
         job_id = await PodcastService.submit_generation_job(
             episode_profile_name=request.episode_profile,
             speaker_profile_name=request.speaker_profile,
@@ -135,6 +148,7 @@ async def generate_podcast(request: PodcastGenerationRequest):
             notebook_id=request.notebook_id,
             content=request.content,
             briefing_suffix=request.briefing_suffix,
+            user_id=current_user.id,
         )
 
         return PodcastGenerationResponse(
@@ -155,9 +169,15 @@ async def generate_podcast(request: PodcastGenerationRequest):
 
 
 @router.get("/podcasts/jobs/{job_id}")
-async def get_podcast_job_status(job_id: str):
-    """Get the status of a podcast generation job"""
+async def get_podcast_job_status(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Get the status of a podcast generation job the caller owns."""
     try:
+        # The status payload carries the episode id/title and errors: gate it
+        # before the service reads anything.
+        await assert_job_access(job_id, current_user)
         status_data = await PodcastService.get_job_status(job_id)
         return status_data
 
@@ -171,10 +191,10 @@ async def get_podcast_job_status(job_id: str):
 
 
 @router.get("/podcasts/episodes", response_model=List[PodcastEpisodeResponse])
-async def list_podcast_episodes():
-    """List all podcast episodes"""
+async def list_podcast_episodes(current_user: User = Depends(get_current_user)):
+    """List the caller's podcast episodes."""
     try:
-        episodes = await PodcastService.list_episodes()
+        episodes = await PodcastService.list_episodes(current_user.id or "")
 
         # Batch-fetch job status for every episode with a command in one
         # query instead of one round trip per episode (see
@@ -254,10 +274,13 @@ async def list_podcast_episodes():
 
 
 @router.get("/podcasts/episodes/{episode_id}", response_model=PodcastEpisodeResponse)
-async def get_podcast_episode(episode_id: str):
-    """Get a specific podcast episode"""
+async def get_podcast_episode(
+    episode_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Get a specific podcast episode owned by the caller."""
     try:
-        episode = await PodcastService.get_episode(episode_id)
+        episode = await get_owned_or_404(PodcastEpisode, episode_id, current_user)
 
         # Get job status and error message if available
         job_status = None
@@ -313,10 +336,13 @@ async def get_podcast_episode(episode_id: str):
 
 
 @router.get("/podcasts/episodes/{episode_id}/audio")
-async def stream_podcast_episode_audio(episode_id: str):
-    """Stream the audio file associated with a podcast episode"""
+async def stream_podcast_episode_audio(
+    episode_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Stream the audio file associated with the caller's podcast episode"""
     try:
-        episode = await PodcastService.get_episode(episode_id)
+        episode = await get_owned_or_404(PodcastEpisode, episode_id, current_user)
     except HTTPException:
         raise
     except OpenNotebookError:
@@ -347,10 +373,13 @@ async def stream_podcast_episode_audio(episode_id: str):
 
 
 @router.post("/podcasts/episodes/{episode_id}/retry")
-async def retry_podcast_episode(episode_id: str):
+async def retry_podcast_episode(
+    episode_id: str,
+    current_user: User = Depends(get_current_user),
+):
     """Retry a failed podcast episode by deleting it and submitting a new job"""
     try:
-        episode = await PodcastService.get_episode(episode_id)
+        episode = await get_owned_or_404(PodcastEpisode, episode_id, current_user)
 
         # Validate episode is in a failed state
         detail = await episode.get_job_detail()
@@ -379,6 +408,7 @@ async def retry_podcast_episode(episode_id: str):
             speaker_profile_name=sp_profile_name,
             episode_name=episode_name,
             content=content,
+            user_id=current_user.id,
         )
 
         # The new job is already queued, so a failed cleanup must not turn
@@ -401,11 +431,15 @@ async def retry_podcast_episode(episode_id: str):
 
 
 @router.delete("/podcasts/episodes/{episode_id}")
-async def delete_podcast_episode(episode_id: str):
-    """Delete a podcast episode and its associated audio file"""
+async def delete_podcast_episode(
+    episode_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Delete the caller's podcast episode and its associated audio file"""
     try:
-        # Get the episode first to check if it exists and get the audio file path
-        episode = await PodcastService.get_episode(episode_id)
+        # Get the episode first to check that the caller owns it and get the
+        # audio file path
+        episode = await get_owned_or_404(PodcastEpisode, episode_id, current_user)
 
         # Delete the physical audio file if it exists
         _delete_episode_audio(episode, episode_id)

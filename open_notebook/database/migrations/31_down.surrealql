@@ -1,0 +1,9 @@
+-- Migration 31 rollback: drop the session and user tables.
+-- Both tables belong to the multi-user feature and hold no user-authored
+-- content besides account credentials; removing them returns the database to
+-- the schema before this migration. The first-run setup guard is dropped with
+-- them: without the user table it would keep /auth/setup permanently closed.
+
+REMOVE TABLE IF EXISTS session;
+REMOVE TABLE IF EXISTS user;
+REMOVE TABLE IF EXISTS setup_guard;

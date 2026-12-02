@@ -36,7 +36,7 @@ class TestAsyncSourceAssetPersistence:
         self, mock_nb_get, mock_add_nb, mock_submit, client
     ):
         """POST /sources with type=link and async_processing=true persists Asset(url=...)."""
-        mock_nb_get.return_value = MagicMock()
+        mock_nb_get.return_value = MagicMock(owner="user:test")
         mock_submit.return_value = "command:123"
 
         saved_sources = []
@@ -76,7 +76,7 @@ class TestAsyncSourceAssetPersistence:
         self, mock_upload, mock_nb_get, mock_add_nb, mock_submit, client
     ):
         """POST /sources with type=upload and async_processing=true persists Asset(file_path=...)."""
-        mock_nb_get.return_value = MagicMock()
+        mock_nb_get.return_value = MagicMock(owner="user:test")
         mock_upload.return_value = os.path.join(
             os.path.abspath(UPLOADS_FOLDER), "video.mp4"
         )
@@ -120,7 +120,7 @@ class TestAsyncSourceAssetPersistence:
         self, mock_nb_get, mock_add_nb, mock_submit, client
     ):
         """POST /sources with type=text and async_processing=true has asset=None."""
-        mock_nb_get.return_value = MagicMock()
+        mock_nb_get.return_value = MagicMock(owner="user:test")
         mock_submit.return_value = "command:123"
 
         saved_sources = []
@@ -163,6 +163,7 @@ class TestRetrySourceProcessing:
     ):
         source = MagicMock()
         source.id = "source:1"
+        source.owner = "user:test"
         source.command = None
         source.title = "My source"
         source.topics = []
@@ -199,6 +200,7 @@ class TestRetrySourceProcessing:
     ):
         source = MagicMock()
         source.id = "source:1"
+        source.owner = "user:test"
         source.command = None
         mock_get.return_value = source
         mock_repo_query.return_value = []  # genuinely no notebooks
@@ -220,6 +222,7 @@ class TestRetrySourceProcessing:
     ):
         source = MagicMock()
         source.id = "source:1"
+        source.owner = "user:test"
         source.command = "command:123"
         source.get_status = AsyncMock(return_value=status)
         mock_get.return_value = source
@@ -242,6 +245,7 @@ class TestRetrySourceProcessing:
     ):
         source = MagicMock()
         source.id = "source:1"
+        source.owner = "user:test"
         source.command = "command:123"
         source.get_status = AsyncMock(side_effect=RuntimeError("db unavailable"))
         source.title = "My source"

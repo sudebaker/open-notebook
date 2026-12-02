@@ -1,6 +1,6 @@
 # ADR-014: Same-host CORS default when no password is set
 
-- **Status**: Accepted
+- **Status**: Superseded by ADR-015 ([session auth](ADR-015-multi-user-session-auth.md))
 - **Date**: 2026-11
 - **Related**: private security reports (no public issue)
 

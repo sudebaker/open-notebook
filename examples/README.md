@@ -144,8 +144,8 @@ volumes:
 ### Add Reverse Proxy
 See [Reverse Proxy Guide](../docs/5-CONFIGURATION/reverse-proxy.md)
 
-### Add Password Protection
-Set `OPEN_NOTEBOOK_PASSWORD` in `.env` (see [`.env.example`](../.env.example)) for the main, Ollama, full-local, and Speaches compose files. The single-container and development examples read it from `docker.env` instead. Leave it empty to leave authentication off.
+### Create the First Admin
+The shared password is gone; every install has local accounts. Set `OPEN_NOTEBOOK_ADMIN_USER` and `OPEN_NOTEBOOK_ADMIN_PASSWORD` in the `open_notebook` service's `environment:` block for an unattended first start, in the main, Ollama, full-local, Speaches and single-container examples. Otherwise the API logs a one-time setup token on first start and the UI asks for it. See [`.env.example`](../.env.example) and [Security](../docs/5-CONFIGURATION/security.md#accounts-and-sessions).
 
 ---
 

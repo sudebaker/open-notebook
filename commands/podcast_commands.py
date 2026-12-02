@@ -4,8 +4,9 @@ from pathlib import Path
 from typing import Optional
 
 from loguru import logger
-from surreal_commands import CommandInput, CommandOutput, command
+from surreal_commands import CommandOutput, command
 
+from commands.base import OpenNotebookCommandInput
 from open_notebook.ai.models import DefaultModels
 from open_notebook.config import PODCASTS_FOLDER
 from open_notebook.database.repository import ensure_record_id, repo_query
@@ -123,7 +124,13 @@ def pick_voice_model(
     )
 
 
-class PodcastGenerationInput(CommandInput):
+class PodcastGenerationInput(OpenNotebookCommandInput):
+    """Input for podcast generation.
+
+    ``user_id`` comes from :class:`OpenNotebookCommandInput`: the worker stamps
+    it on the episode it creates so the episode belongs to the requesting user.
+    """
+
     episode_profile: str
     # Speaker profile record ID or name (the API boundary resolves the
     # user-facing name to a record ID before submitting; both are accepted
@@ -142,6 +149,39 @@ class PodcastGenerationOutput(CommandOutput):
     outline: Optional[dict] = None
     processing_time: float
     error_message: Optional[str] = None
+
+
+def _episode_from_input(
+    input_data: PodcastGenerationInput,
+    episode_profile: EpisodeProfile,
+    speaker_profile: SpeakerProfile,
+    briefing: str,
+    command_id: Optional[str],
+) -> PodcastEpisode:
+    """Build the episode row a generation job works on.
+
+    Pure constructor: it only snapshots the profiles and copies the job's
+    fields. The requesting user (``input_data.user_id``) becomes the owner;
+    a job queued without one stays ownerless rather than being assigned to
+    somebody else.
+
+    The owner is assigned after construction so the episode keeps the job's
+    stored user id verbatim; ``PodcastEpisode._prepare_save_data`` normalises
+    it to a ``record<user>`` when the row is written.
+    """
+    episode = PodcastEpisode(
+        name=input_data.episode_name,
+        episode_profile=full_model_dump(episode_profile.model_dump()),
+        speaker_profile=full_model_dump(speaker_profile.model_dump()),
+        command=ensure_record_id(command_id) if command_id else None,
+        briefing=briefing,
+        content=input_data.content,
+        audio_file=None,
+        transcript=None,
+        outline=None,
+    )
+    episode.owner = input_data.user_id
+    return episode
 
 
 @command("generate_podcast", app="open_notebook", retry={"max_attempts": 1})
@@ -197,18 +237,16 @@ async def generate_podcast_command(
         if input_data.briefing_suffix:
             briefing += f"\n\nAdditional instructions: {input_data.briefing_suffix}"
 
-        episode = PodcastEpisode(
-            name=input_data.episode_name,
-            episode_profile=full_model_dump(episode_profile.model_dump()),
-            speaker_profile=full_model_dump(speaker_profile.model_dump()),
-            command=ensure_record_id(input_data.execution_context.command_id)
-            if input_data.execution_context
-            else None,
+        episode = _episode_from_input(
+            input_data,
+            episode_profile=episode_profile,
+            speaker_profile=speaker_profile,
             briefing=briefing,
-            content=input_data.content,
-            audio_file=None,
-            transcript=None,
-            outline=None,
+            command_id=(
+                input_data.execution_context.command_id
+                if input_data.execution_context
+                else None
+            ),
         )
         await episode.save()
 

@@ -20,7 +20,9 @@ def test_source_without_text_returns_400_and_queues_nothing(client, full_text):
     with (
         patch(
             "api.routers.sources.Source.get",
-            new=AsyncMock(return_value=SimpleNamespace(full_text=full_text)),
+            new=AsyncMock(
+                return_value=SimpleNamespace(full_text=full_text, owner="user:test")
+            ),
         ),
         patch("api.routers.sources.Transformation.get", new=AsyncMock()),
         patch("api.routers.sources.submit_command", new=MagicMock()) as mock_submit,
@@ -39,7 +41,9 @@ def test_source_with_text_is_queued(client):
     with (
         patch(
             "api.routers.sources.Source.get",
-            new=AsyncMock(return_value=SimpleNamespace(full_text="some text")),
+            new=AsyncMock(
+                return_value=SimpleNamespace(full_text="some text", owner="user:test")
+            ),
         ),
         patch("api.routers.sources.Transformation.get", new=AsyncMock()),
         patch(
@@ -56,7 +60,11 @@ def test_source_with_text_is_queued(client):
     mock_submit.assert_called_once_with(
         "open_notebook",
         "run_transformation",
-        {"source_id": "source:abc", "transformation_id": "transformation:t1"},
+        {
+            "source_id": "source:abc",
+            "transformation_id": "transformation:t1",
+            "user_id": "user:test",
+        },
     )
 
 

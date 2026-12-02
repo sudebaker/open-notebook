@@ -1,5 +1,7 @@
 # Configuration Guide
 
+> **Upgrading from a version with `OPEN_NOTEBOOK_PASSWORD`?** The shared password is removed in the multi-user release. Back up the database first, remove the password variables, and create the first admin from the setup token in the API log (or `OPEN_NOTEBOOK_ADMIN_USER` / `OPEN_NOTEBOOK_ADMIN_PASSWORD`). Existing sessions stop working. See [Security → Accounts and Sessions](docs/5-CONFIGURATION/security.md#accounts-and-sessions).
+
 **📍 This file has moved!**
 
 All configuration documentation has been consolidated into the new documentation structure.
