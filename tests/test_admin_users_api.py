@@ -7,12 +7,18 @@ leaving rows nobody can see. They also pin the public API surface so a later
 router cannot be registered without authentication by accident.
 """
 
+import asyncio
+import os
+import uuid
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from open_notebook.database.repository import ensure_record_id
+from api.models import UserUpdate
+from api.routers.users import delete_user, update_user
+from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.user import User
 
 
@@ -105,6 +111,9 @@ def test_admin_disables_and_resets_password(client):
     with (
         patch("api.routers.users.User.get", AsyncMock(return_value=target)),
         patch.object(User, "save", AsyncMock()),
+        patch(
+            "api.routers.users.repo_query", AsyncMock(return_value={"allowed": True})
+        ),
         patch("api.routers.users.Session.revoke_for_user", AsyncMock(return_value=1)),
         patch("api.routers.users.invalidate_user_sessions") as invalidate,
     ):
@@ -129,6 +138,9 @@ def test_disabling_a_user_revokes_its_sessions(client):
     with (
         patch("api.routers.users.User.get", AsyncMock(return_value=target)),
         patch.object(User, "save", AsyncMock()),
+        patch(
+            "api.routers.users.repo_query", AsyncMock(return_value={"allowed": True})
+        ),
         patch(
             "api.routers.users.Session.revoke_for_user", AsyncMock(return_value=2)
         ) as revoke,
@@ -172,8 +184,9 @@ def test_cannot_demote_the_last_active_admin(client):
     target = _user(role="admin", status="active")
     with (
         patch("api.routers.users.User.get", AsyncMock(return_value=target)),
-        patch("api.routers.users.repo_query", AsyncMock(return_value=[{"count": 1}])),
-        patch.object(User, "save", AsyncMock()),
+        patch(
+            "api.routers.users.repo_query", AsyncMock(return_value={"allowed": False})
+        ),
     ):
         response = client.patch("/api/users/user:1", json={"role": "member"})
     assert response.status_code == 409
@@ -184,8 +197,9 @@ def test_can_demote_an_admin_when_another_remains(client):
     target = _user(role="admin", status="active")
     with (
         patch("api.routers.users.User.get", AsyncMock(return_value=target)),
-        patch("api.routers.users.repo_query", AsyncMock(return_value=[{"count": 2}])),
-        patch.object(User, "save", AsyncMock()),
+        patch(
+            "api.routers.users.repo_query", AsyncMock(return_value={"allowed": True})
+        ),
     ):
         response = client.patch("/api/users/user:1", json={"role": "member"})
     assert response.status_code == 200
@@ -196,8 +210,9 @@ def test_cannot_disable_the_last_active_admin(client):
     target = _user(role="admin", status="active")
     with (
         patch("api.routers.users.User.get", AsyncMock(return_value=target)),
-        patch("api.routers.users.repo_query", AsyncMock(return_value=[{"count": 1}])),
-        patch.object(User, "save", AsyncMock()),
+        patch(
+            "api.routers.users.repo_query", AsyncMock(return_value={"allowed": False})
+        ),
     ):
         response = client.patch("/api/users/user:1", json={"status": "disabled"})
     assert response.status_code == 409
@@ -230,7 +245,9 @@ def test_delete_user_reassigns_content_and_deletes_sessions(client, default_user
         patch("api.routers.users.User.get", AsyncMock(return_value=target)),
         patch("api.routers.users.Session.revoke_for_user", AsyncMock(return_value=0)),
         patch("api.routers.users.invalidate_user_sessions"),
-        patch("api.routers.users.repo_query", AsyncMock()) as query,
+        patch(
+            "api.routers.users.repo_query", AsyncMock(return_value={"allowed": True})
+        ) as query,
     ):
         response = client.delete("/api/users/user:1")
     assert response.status_code == 200
@@ -252,6 +269,7 @@ def test_delete_user_reassigns_content_and_deletes_sessions(client, default_user
     assert "DELETE session WHERE user = $user_id" in sql
     assert "DELETE $user_id" in sql
     assert "BEGIN TRANSACTION" in sql
+    assert "UPSERT admin_guard:singleton" in sql
     assert "COMMIT TRANSACTION" in sql
     # The reassignment, session cleanup and account removal are one statement
     # so SurrealDB applies them all or none of them.
@@ -263,7 +281,9 @@ def test_delete_user_reassigns_to_the_acting_admin(client, default_user):
     with (
         patch("api.routers.users.User.get", AsyncMock(return_value=target)),
         patch("api.routers.users.invalidate_user_sessions"),
-        patch("api.routers.users.repo_query", AsyncMock()) as query,
+        patch(
+            "api.routers.users.repo_query", AsyncMock(return_value={"allowed": True})
+        ) as query,
     ):
         client.delete("/api/users/user:1")
     await_args = query.await_args
@@ -288,13 +308,13 @@ def test_cannot_delete_the_last_active_admin(client):
     with (
         patch("api.routers.users.User.get", AsyncMock(return_value=target)),
         patch(
-            "api.routers.users.repo_query", AsyncMock(return_value=[{"count": 1}])
+            "api.routers.users.repo_query", AsyncMock(return_value={"allowed": False})
         ) as query,
         patch("api.routers.users.invalidate_user_sessions"),
     ):
         response = client.delete("/api/users/user:1")
     assert response.status_code == 409
-    # Only the active-admin count ran; no destructive statement was issued.
+    # Only the guarded transaction ran; it refused without deleting anything.
     assert query.await_count == 1
 
 
@@ -302,7 +322,9 @@ def test_can_delete_an_admin_when_another_remains(client):
     target = _user(role="admin", status="active")
     with (
         patch("api.routers.users.User.get", AsyncMock(return_value=target)),
-        patch("api.routers.users.repo_query", AsyncMock(return_value=[{"count": 2}])),
+        patch(
+            "api.routers.users.repo_query", AsyncMock(return_value={"allowed": True})
+        ),
         patch("api.routers.users.invalidate_user_sessions"),
     ):
         response = client.delete("/api/users/user:1")
@@ -377,3 +399,120 @@ def test_only_the_expected_api_routes_are_public():
         "/api/auth/login",
         "/api/config",
     }
+
+
+# ---------------------------------------------------------------------------
+# Real-database concurrency proof for the last-admin guard
+# ---------------------------------------------------------------------------
+
+_REQUIRES_REAL_DB = pytest.mark.skipif(
+    not os.getenv("SURREAL_URL"),
+    reason="requires a real SurrealDB (SURREAL_URL)",
+)
+
+
+async def _active_admin_count() -> int:
+    rows = await repo_query(
+        "SELECT VALUE count() FROM user "
+        "WHERE role = 'admin' AND status = 'active' GROUP ALL"
+    )
+    return int(rows[0]["count"]) if rows else 0
+
+
+async def _create_concurrent_admins(prefix: str) -> tuple[User, User]:
+    if await _active_admin_count() != 0:
+        pytest.skip("the real test database already has active admins")
+
+    suffix = uuid.uuid4().hex[:10]
+    admin_a = User(
+        username=f"{prefix}-a-{suffix}",
+        password_hash="x",
+        role="admin",
+        status="active",
+    )
+    admin_b = User(
+        username=f"{prefix}-b-{suffix}",
+        password_hash="x",
+        role="admin",
+        status="active",
+    )
+    await admin_a.save()
+    await admin_b.save()
+    return admin_a, admin_b
+
+
+async def _cleanup_concurrent_admins(*users: User) -> None:
+    for user in users:
+        await repo_query(
+            "DELETE user WHERE username = $username;", {"username": user.username}
+        )
+    await repo_query("DELETE admin_guard:singleton;")
+
+
+def _split_admin_results(results):
+    successes = [result for result in results if not isinstance(result, Exception)]
+    refusals = [result for result in results if isinstance(result, HTTPException)]
+    return successes, refusals
+
+
+@_REQUIRES_REAL_DB
+@pytest.mark.asyncio
+async def test_concurrent_demotions_leave_one_active_admin():
+    admin_a, admin_b = await _create_concurrent_admins("race-demote")
+    try:
+        results = await asyncio.gather(
+            update_user(
+                admin_b.id or "", UserUpdate(role="member"), current_user=admin_a
+            ),
+            update_user(
+                admin_a.id or "", UserUpdate(role="member"), current_user=admin_b
+            ),
+            return_exceptions=True,
+        )
+        successes, refusals = _split_admin_results(results)
+        assert len(successes) == 1
+        assert len(refusals) == 1
+        assert refusals[0].status_code == 409
+        assert refusals[0].detail == "Cannot remove the last active administrator"
+
+        remaining = await repo_query(
+            "SELECT id FROM user WHERE role = 'admin' AND status = 'active' "
+            "AND (id = $a OR id = $b);",
+            {
+                "a": ensure_record_id(admin_a.id or ""),
+                "b": ensure_record_id(admin_b.id or ""),
+            },
+        )
+        assert len(remaining) == 1
+    finally:
+        await _cleanup_concurrent_admins(admin_a, admin_b)
+
+
+@_REQUIRES_REAL_DB
+@pytest.mark.asyncio
+async def test_concurrent_deletions_leave_one_active_admin():
+    admin_a, admin_b = await _create_concurrent_admins("race-delete")
+    try:
+        results = await asyncio.gather(
+            delete_user(admin_b.id or "", current_user=admin_a),
+            delete_user(admin_a.id or "", current_user=admin_b),
+            return_exceptions=True,
+        )
+        successes, refusals = _split_admin_results(results)
+        assert len(successes) == 1
+        assert len(refusals) == 1
+        assert refusals[0].status_code == 409
+        assert refusals[0].detail == "Cannot remove the last active administrator"
+
+        remaining = await repo_query(
+            "SELECT id, role, status FROM user WHERE (id = $a OR id = $b);",
+            {
+                "a": ensure_record_id(admin_a.id or ""),
+                "b": ensure_record_id(admin_b.id or ""),
+            },
+        )
+        assert len(remaining) == 1
+        assert remaining[0]["role"] == "admin"
+        assert remaining[0]["status"] == "active"
+    finally:
+        await _cleanup_concurrent_admins(admin_a, admin_b)

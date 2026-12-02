@@ -18,9 +18,17 @@ Safety rules that keep the instance usable:
 * Deleting an account reassigns every row it owned to the acting administrator
   in a single transaction, so no content is left ownerless or invisible.
 * Resetting a password and disabling an account revoke that account's sessions.
+
+The last-admin check is not a separate read before the write. Each mutating
+path writes a shared guard record inside the same transaction and only applies
+the change when another active admin exists after that write. SurrealDB
+serialises writes to the guard record, so concurrent removals are ordered and
+cannot both observe the other admin as still active.
 """
 
-from typing import List
+import asyncio
+import random
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -49,14 +57,52 @@ router = APIRouter(prefix="/users", tags=["users"])
 # deletion reassignment from drifting away from the ownership schema.
 _OWNED_TABLES = OWNERLESS_TABLES
 
+# Every admin-removing transaction writes this one record. SurrealDB serialises
+# writes to the same record, so a second transaction evaluates the active-admin
+# guard only after the first one has committed. That is what makes the check
+# and the mutation atomic: two concurrent removals cannot both observe the
+# other admin as still active. The record is created lazily by UPSERT and has
+# no schema beyond the timestamp.
+_ADMIN_GUARD_ID = "admin_guard:singleton"
 
-async def _active_admin_count() -> int:
-    """Number of accounts that could still administer the instance."""
-    rows = await repo_query(
-        "SELECT VALUE count() FROM user "
-        "WHERE role = 'admin' AND status = 'active' GROUP ALL"
-    )
-    return int(rows[0]["count"]) if rows else 0
+# SurrealDB reports an optimistic transaction conflict as a result string
+# rather than a driver exception. A conflict means another admin mutation won
+# the write to the guard record, so retrying re-evaluates the guard against
+# the committed state. Other errors are not retried.
+_TRANSACTION_CONFLICT_MARKERS = (
+    "failed transaction",
+    "transaction conflict",
+    "read or write conflict",
+    "already contains",
+    "already exists",
+)
+_MAX_TRANSACTION_ATTEMPTS = 5
+
+
+def _is_transaction_conflict(message: str) -> bool:
+    lowered = message.lower()
+    return any(marker in lowered for marker in _TRANSACTION_CONFLICT_MARKERS)
+
+
+async def _run_admin_transaction(sql: str, params: Dict[str, Any]) -> Any:
+    """Run an admin transaction, retrying only retriable conflicts.
+
+    Each attempt is a single, fully-formed transaction, so a retry cannot leave
+    a partial mutation behind. The delay grows with the attempt and adds jitter
+    so two retrying requests do not collide forever.
+    """
+    last_error: Optional[RuntimeError] = None
+    for attempt in range(_MAX_TRANSACTION_ATTEMPTS):
+        try:
+            result: Any = await repo_query(sql, params)
+            return result
+        except RuntimeError as exc:
+            if not _is_transaction_conflict(str(exc)):
+                raise
+            last_error = exc
+            if attempt < _MAX_TRANSACTION_ATTEMPTS - 1:
+                await asyncio.sleep(0.01 * (attempt + 1) + random.uniform(0, 0.01))
+    raise last_error or RuntimeError("Admin transaction failed")
 
 
 def _require_password_policy(password: str) -> None:
@@ -70,23 +116,63 @@ def _require_password_policy(password: str) -> None:
         )
 
 
+def _update_transaction_sql() -> str:
+    """Update a user only when the last active admin would remain.
+
+    The target row is read inside the transaction after the guard record has
+    been written, so the decision uses committed state. ``$data`` carries only
+    the fields the request actually changes, which keeps ``role`` and
+    ``status`` independent.
+    """
+    statements = [
+        "BEGIN TRANSACTION;",
+        f"UPSERT {_ADMIN_GUARD_ID} SET touched_at = time::now();",
+        "LET $target_row = (SELECT * FROM $user_id);",
+        "LET $other = (SELECT id FROM user WHERE role = 'admin' "
+        "AND status = 'active' AND id != $user_id LIMIT 1);",
+        "LET $removing = (array::len($target_row) > 0 "
+        "AND $target_row[0].role = 'admin' "
+        "AND $target_row[0].status = 'active' "
+        "AND (($data.role != NONE AND $data.role != 'admin') "
+        "OR ($data.status != NONE AND $data.status != 'active')));",
+        "LET $allowed = ($removing = false OR array::len($other) > 0);",
+        "IF $allowed { UPDATE $user_id MERGE $data; "
+        "UPDATE $user_id SET updated = time::now(); };",
+        "RETURN { allowed: $allowed };",
+        "COMMIT TRANSACTION;",
+    ]
+    return "\n".join(statements)
+
+
 def _delete_transaction_sql() -> str:
-    """One transaction that reassigns content and removes the account.
+    """Delete a user only when the last active admin would remain.
 
     Reassigning every owned table before deleting the user record is what keeps
     the new owner able to see the content: deleting first would leave rows
     pointing at a record that no longer exists. Sessions are removed in the
     same transaction so a deleted account cannot keep a live token even if the
-    in-process cache fails to drop it.
+    in-process cache fails to drop it. The guard expression is evaluated after
+    the guard-record write, which serialises concurrent removals.
     """
     statements = [
         "BEGIN TRANSACTION;",
+        f"UPSERT {_ADMIN_GUARD_ID} SET touched_at = time::now();",
+        "LET $target_row = (SELECT * FROM $user_id);",
+        "LET $other = (SELECT id FROM user WHERE role = 'admin' "
+        "AND status = 'active' AND id != $user_id LIMIT 1);",
+        "LET $removing = (array::len($target_row) > 0 "
+        "AND $target_row[0].role = 'admin' "
+        "AND $target_row[0].status = 'active');",
+        "LET $allowed = ($removing = false OR array::len($other) > 0);",
+        "IF $allowed {",
         *(
-            f"UPDATE {table} SET owner = $admin_id WHERE owner = $user_id;"
+            f"  UPDATE {table} SET owner = $admin_id WHERE owner = $user_id;"
             for table in _OWNED_TABLES
         ),
-        "DELETE session WHERE user = $user_id;",
-        "DELETE $user_id;",
+        "  DELETE session WHERE user = $user_id;",
+        "  DELETE $user_id;",
+        "};",
+        "RETURN { allowed: $allowed };",
         "COMMIT TRANSACTION;",
     ]
     return "\n".join(statements)
@@ -126,22 +212,24 @@ async def update_user(
     """Change an account's role and/or status.
 
     Demoting or disabling the only active administrator is refused with 409 so
-    the instance cannot end up without anyone able to administer it.
+    the instance cannot end up without anyone able to administer it. The check
+    and the update run in one transaction guarded by a shared record, so
+    concurrent removals cannot both pass the check.
     """
     target = await User.get(user_id)
 
-    if payload.role is None and payload.status is None:
+    data = payload.model_dump(exclude_none=True)
+    if not data:
         raise HTTPException(status_code=400, detail="No fields to update")
 
-    would_stop_being_active_admin = (
-        target.role == "admin"
-        and target.status == "active"
-        and (
-            (payload.role is not None and payload.role != "admin")
-            or (payload.status is not None and payload.status != "active")
-        )
+    result = await _run_admin_transaction(
+        _update_transaction_sql(),
+        {
+            "user_id": ensure_record_id(target.id or user_id),
+            "data": data,
+        },
     )
-    if would_stop_being_active_admin and await _active_admin_count() <= 1:
+    if not result.get("allowed"):
         raise HTTPException(
             status_code=409,
             detail="Cannot remove the last active administrator",
@@ -151,7 +239,6 @@ async def update_user(
         target.role = payload.role
     if payload.status is not None:
         target.status = payload.status
-    await target.save()
 
     if payload.status == "disabled" and target.id:
         # Disabling is a revocation: drop both the database sessions and the
@@ -168,7 +255,8 @@ async def delete_user(user_id: str, current_user: User = Depends(require_admin))
 
     An administrator may not delete their own account through this endpoint
     (400); deactivation is the normal path for losing access. Deleting the last
-    active administrator is refused with 409.
+    active administrator is refused with 409 by the same transactional guard
+    used for demotion.
     """
     target = await User.get(user_id)
 
@@ -178,23 +266,18 @@ async def delete_user(user_id: str, current_user: User = Depends(require_admin))
             detail="An administrator cannot delete their own account",
         )
 
-    if (
-        target.role == "admin"
-        and target.status == "active"
-        and await _active_admin_count() <= 1
-    ):
+    result = await _run_admin_transaction(
+        _delete_transaction_sql(),
+        {
+            "admin_id": ensure_record_id(current_user.id or ""),
+            "user_id": ensure_record_id(target.id or user_id),
+        },
+    )
+    if not result.get("allowed"):
         raise HTTPException(
             status_code=409,
             detail="Cannot remove the last active administrator",
         )
-
-    await repo_query(
-        _delete_transaction_sql(),
-        {
-            "admin_id": ensure_record_id(current_user.id or ""),
-            "user_id": ensure_record_id(target.id or ""),
-        },
-    )
 
     if target.id:
         invalidate_user_sessions(target.id)
