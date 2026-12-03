@@ -499,6 +499,7 @@ export const caES = {
     maxFilesAllowed: "Màxim {{count}} fitxers per lot",
   },
   chat: {
+    tokens: "{{value}} tokens",
     sessions: "Sessions",
     sessionTitlePlaceholder: "Escriu un títol aquí...",
     noSessions: "Encara no hi ha sessions de xat",

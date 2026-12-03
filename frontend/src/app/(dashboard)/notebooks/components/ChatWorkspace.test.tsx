@@ -8,7 +8,12 @@ function renderWorkspace() {
     <ChatWorkspace
       sourcesCount={9}
       notesCount={3}
-      chat={<div>chat-area</div>}
+      chat={(controls) => (
+        <div>
+          chat-area
+          {controls}
+        </div>
+      )}
       sourcesPanel={<div>sources-panel</div>}
       notesPanel={<div>notes-panel</div>}
     />

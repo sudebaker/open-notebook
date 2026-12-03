@@ -33,24 +33,6 @@ describe('NotebookHeader', () => {
     mutate.mockReset()
   })
 
-  // An empty description used to be sent as `undefined`, i.e. dropped from the
-  // update, so the old text came back after a refresh (#1396).
-  it('sends an empty description when the description is cleared', async () => {
-    render(<NotebookHeader notebook={notebook} />)
-
-    fireEvent.click(screen.getByText('old description'))
-    const textarea = screen.getByDisplayValue('old description')
-    fireEvent.change(textarea, { target: { value: '' } })
-    fireEvent.blur(textarea)
-
-    await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith({
-        id: 'notebook:n1',
-        data: { description: '' },
-      })
-    )
-  })
-
   it('offers archive and delete from the actions menu', async () => {
     render(<NotebookHeader notebook={notebook} />)
 

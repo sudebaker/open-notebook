@@ -499,6 +499,7 @@ export const bnIN = {
     maxFilesAllowed: "ব্যাচে সর্বোচ্চ {{count}}টি ফাইল অনুমোদিত",
   },
   chat: {
+    tokens: "{{value}} টোকেন",
     sessions: "সেশনগুলি",
     sessionTitlePlaceholder: "এখানে একটি শিরোনাম লিখুন...",
     noSessions: "এখনও কোন চ্যাট সেশন নেই",

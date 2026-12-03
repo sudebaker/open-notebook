@@ -499,6 +499,7 @@ export const plPL = {
     maxFilesAllowed: "Maksymalna liczba plików w partii: {{count}}",
   },
   chat: {
+    tokens: "Tokeny: {{value}}",
     sessions: "Sesje",
     sessionTitlePlaceholder: "Wpisz tutaj tytuł...",
     noSessions: "Brak sesji czatu",

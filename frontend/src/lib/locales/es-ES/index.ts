@@ -499,6 +499,7 @@ export const esES = {
     maxFilesAllowed: "Máximo {{count}} archivos permitidos por lote",
   },
   chat: {
+    tokens: "{{value}} tokens",
     sessions: "Sesiones",
     sessionTitlePlaceholder: "Escribe un título aquí...",
     noSessions: "Aún no hay sesiones de chat",

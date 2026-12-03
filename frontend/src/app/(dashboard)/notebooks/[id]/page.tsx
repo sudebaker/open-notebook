@@ -158,11 +158,11 @@ export default function NotebookPage() {
   return (
     <AppShell>
       <div className="flex flex-col flex-1 min-h-0">
-        <div className="shrink-0 px-6 pt-4">
+        <div className="shrink-0 px-6 pt-1">
           <NotebookHeader notebook={notebook} />
         </div>
 
-        <div className="flex-1 min-h-0 px-6 pb-4 pt-3">
+        <div className="flex flex-1 min-h-0 flex-col px-6 pb-2 pt-1">
           {/* Mobile: Tabbed interface - only render on mobile to avoid double-mounting */}
           {!isDesktop && (
             <>
@@ -228,14 +228,15 @@ export default function NotebookPage() {
             <ChatWorkspace
               sourcesCount={sources?.length ?? 0}
               notesCount={notes?.length ?? 0}
-              chat={
+              chat={(controls) => (
                 <ChatColumn
                   notebookId={notebookId}
                   contextSelections={contextSelections}
                   sources={sources}
                   sourcesLoading={sourcesLoading}
+                  headerActions={controls}
                 />
-              }
+              )}
               sourcesPanel={
                 <SourcesColumn
                   sources={sources}

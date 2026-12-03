@@ -499,6 +499,7 @@ export const trTR = {
     maxFilesAllowed: "Toplu işlem başına en fazla {{count}} dosya",
   },
   chat: {
+    tokens: "{{value}} token",
     sessions: "Oturumlar",
     sessionTitlePlaceholder: "Buraya bir başlık yazın...",
     noSessions: "Henüz sohbet oturumu yok",

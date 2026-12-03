@@ -499,6 +499,7 @@ export const ptBR = {
     maxFilesAllowed: "Máximo de {{count}} arquivos permitidos por lote",
   },
   chat: {
+    tokens: "{{value}} tokens",
     sessions: "Sessões",
     sessionTitlePlaceholder: "Digite um título aqui...",
     noSessions: "Nenhuma sessão de chat ainda",

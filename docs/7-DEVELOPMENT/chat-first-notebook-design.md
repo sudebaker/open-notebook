@@ -187,6 +187,21 @@ A was chosen because it prioritises the chat without removing the panels.
 - Assistant messages lose the bubble; user messages keep it.
 - Drawer state is not persisted; chat-first is the default every visit.
 
+## Revision — visual pass (2026-12-03)
+
+The first build proved the direction but the vertical budget was still too small.
+
+- The notebook title is a single 28 px bar with the `⋯` actions; description and
+  metadata are not shown (the description is the bar's tooltip).
+- The Fuentes/Notas toggles live in the chat header, not in a separate control row.
+- On desktop the chat header carries the model selector and context chip; the
+  composer is one row (textarea + send). On mobile those controls stay in the
+  composer below the textarea.
+- The messages scroll area always shows its scrollbar; chat Markdown headings are
+  capped at 18 px.
+- The chat selects the newest session **with messages** on load, so an empty
+  session left by a failed send does not hide the conversation.
+
 ## Out of scope
 
 - Backend, chat streaming, context selection and API contracts.

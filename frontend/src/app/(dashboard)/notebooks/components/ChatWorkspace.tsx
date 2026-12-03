@@ -14,14 +14,15 @@ type WorkspacePanelId = 'sources' | 'notes'
 interface ChatWorkspaceProps {
   sourcesCount: number
   notesCount: number
-  chat: ReactNode
+  chat: (controls: ReactNode) => ReactNode
   sourcesPanel: ReactNode
   notesPanel: ReactNode
 }
 
 /**
  * Chat-first notebook workspace: the chat always gets the full width; the
- * Sources and Notes panels open over it, one at a time.
+ * Sources and Notes panels open over it, one at a time. The panel toggles are
+ * injected into the chat header so no separate toolbar spends vertical space.
  */
 export function ChatWorkspace({
   sourcesCount,
@@ -37,60 +38,60 @@ export function ChatWorkspace({
     setActivePanel((current) => (current === panel ? null : panel))
   }
 
+  const controls = (
+    <div className="flex items-center gap-1">
+      <Button
+        variant={activePanel === 'sources' ? 'secondary' : 'ghost'}
+        size="sm"
+        className="gap-2"
+        onClick={() => togglePanel('sources')}
+        aria-expanded={activePanel === 'sources'}
+        aria-controls="notebook-sources-panel"
+      >
+        <FileText className="h-4 w-4" />
+        {t('navigation.sources')}
+        <Badge variant="secondary">{sourcesCount}</Badge>
+      </Button>
+      <Button
+        variant={activePanel === 'notes' ? 'secondary' : 'ghost'}
+        size="sm"
+        className="gap-2"
+        onClick={() => togglePanel('notes')}
+        aria-expanded={activePanel === 'notes'}
+        aria-controls="notebook-notes-panel"
+      >
+        <StickyNote className="h-4 w-4" />
+        {t('common.notes')}
+        <Badge variant="secondary">{notesCount}</Badge>
+      </Button>
+    </div>
+  )
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Button
-          variant={activePanel === 'sources' ? 'secondary' : 'ghost'}
-          size="sm"
-          className="gap-2"
-          onClick={() => togglePanel('sources')}
-          aria-expanded={activePanel === 'sources'}
-          aria-controls="notebook-sources-panel"
-        >
-          <FileText className="h-4 w-4" />
-          {t('navigation.sources')}
-          <Badge variant="secondary">{sourcesCount}</Badge>
-        </Button>
-        <Button
-          variant={activePanel === 'notes' ? 'secondary' : 'ghost'}
-          size="sm"
-          className="gap-2"
-          onClick={() => togglePanel('notes')}
-          aria-expanded={activePanel === 'notes'}
-          aria-controls="notebook-notes-panel"
-        >
-          <StickyNote className="h-4 w-4" />
-          {t('common.notes')}
-          <Badge variant="secondary">{notesCount}</Badge>
-        </Button>
-      </div>
+    <div className="relative min-h-0 flex-1">
+      {chat(controls)}
 
-      <div className="relative min-h-0 flex-1">
-        {chat}
+      <WorkspacePanel
+        id="notebook-sources-panel"
+        open={activePanel === 'sources'}
+        side="left"
+        title={t('navigation.sources')}
+        count={sourcesCount}
+        onClose={() => setActivePanel(null)}
+      >
+        {sourcesPanel}
+      </WorkspacePanel>
 
-        <WorkspacePanel
-          id="notebook-sources-panel"
-          open={activePanel === 'sources'}
-          side="left"
-          title={t('navigation.sources')}
-          count={sourcesCount}
-          onClose={() => setActivePanel(null)}
-        >
-          {sourcesPanel}
-        </WorkspacePanel>
-
-        <WorkspacePanel
-          id="notebook-notes-panel"
-          open={activePanel === 'notes'}
-          side="right"
-          title={t('common.notes')}
-          count={notesCount}
-          onClose={() => setActivePanel(null)}
-        >
-          {notesPanel}
-        </WorkspacePanel>
-      </div>
+      <WorkspacePanel
+        id="notebook-notes-panel"
+        open={activePanel === 'notes'}
+        side="right"
+        title={t('common.notes')}
+        count={notesCount}
+        onClose={() => setActivePanel(null)}
+      >
+        {notesPanel}
+      </WorkspacePanel>
     </div>
   )
 }

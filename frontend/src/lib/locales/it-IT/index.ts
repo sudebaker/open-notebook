@@ -499,6 +499,7 @@ export const itIT = {
     maxFilesAllowed: "Massimo {{count}} file consentiti per batch",
   },
   chat: {
+    tokens: "{{value}} token",
     sessions: "Sessioni",
     sessionTitlePlaceholder: "Digita un titolo qui...",
     noSessions: "Ancora nessuna sessione chat",

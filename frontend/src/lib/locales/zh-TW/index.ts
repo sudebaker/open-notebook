@@ -499,6 +499,7 @@ export const zhTW = {
     maxFilesAllowed: "每批最多允許 {{count}} 個檔案",
   },
   chat: {
+    tokens: "{{value}} token",
     sessions: "對話",
     sessionTitlePlaceholder: "在此輸入標題...",
     noSessions: "暫無對話",
