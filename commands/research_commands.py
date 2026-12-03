@@ -17,7 +17,7 @@ from typing import List, Optional, Tuple
 from loguru import logger
 from surreal_commands import CommandOutput, command
 
-from api.routers.sources import find_duplicate_sources, normalize_source_url
+from api.routers.sources import find_duplicate_sources
 from commands.base import OpenNotebookCommandInput
 from open_notebook.database.repository import ensure_record_id
 from open_notebook.domain.integrations import get_mcp_orchestrator_config
@@ -39,6 +39,7 @@ from open_notebook.mcp_client import (
     McpClient,
     McpToolError,
 )
+from open_notebook.utils.url_normalization import normalize_source_url
 from open_notebook.utils.url_validation import validate_url
 
 #: Cap on the scrape fan-out so one search cannot hammer the orchestrator
