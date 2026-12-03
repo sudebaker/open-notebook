@@ -163,7 +163,17 @@ def backend(monkeypatch):
         duplicates_by_url={},
         duplicate_queries=[],
         validate_url_errors={},
+        seen_by_notebook={},
+        cache_writes=[],
     )
+
+    async def fake_load_notebook_urls(notebook_id: str) -> Dict[str, Any]:
+        return dict(state.seen_by_notebook.get(notebook_id, {}))
+
+    async def fake_record_notebook_urls(
+        notebook_id: str, entries: List[Any], *, known: Any = None
+    ) -> None:
+        state.cache_writes.append((notebook_id, list(entries)))
 
     async def fake_find_duplicates(url: str = "", **_kwargs: Any) -> List[Any]:
         state.duplicate_queries.append(url)
@@ -189,6 +199,12 @@ def backend(monkeypatch):
     monkeypatch.setattr(research_commands, "ResearchCandidate", RecordingCandidate)
     monkeypatch.setattr(research_commands, "Source", RecordingSource)
     monkeypatch.setattr(research_commands, "validate_url", fake_validate_url)
+    monkeypatch.setattr(
+        research_commands, "load_notebook_urls", fake_load_notebook_urls
+    )
+    monkeypatch.setattr(
+        research_commands, "record_notebook_urls", fake_record_notebook_urls
+    )
     yield state
 
 
@@ -321,6 +337,7 @@ async def test_search_total_transport_outage_propagates_for_retry(backend):
             )
         )
     assert RecordingCandidate.saved_rows == []  # nothing partially persisted
+    assert backend.cache_writes == []  # and nothing cached that a retry must re-fetch
 
 
 @pytest.mark.asyncio
@@ -343,6 +360,118 @@ async def test_search_isolated_tool_failure_completes_with_a_failed_candidate(ba
     assert output.success is True
     assert output.candidate_count == 2
     assert output.failed_count == 1
+
+
+@pytest.mark.asyncio
+async def test_search_skips_a_url_the_notebook_already_saw(backend):
+    state = backend
+    state.client.search_results = [
+        hit("https://docs.example.com/a"),
+        hit("https://docs.example.com/b"),
+    ]
+    state.client.fetch_texts = {"https://docs.example.com/b": "Text B"}
+    state.seen_by_notebook["notebook:1"] = {
+        "https://docs.example.com/a": {
+            "id": "notebook_url:1",
+            "url": "https://docs.example.com/a",
+            "status": "fetched",
+        }
+    }
+
+    output = await research_search_command(
+        ResearchSearchInput(query="q", notebook_id="notebook:1", user_id=USER_ID)
+    )
+
+    assert state.client.fetch_calls == ["https://docs.example.com/b"]
+    assert output.skipped_count == 1
+    assert output.candidate_count == 1
+    assert state.cache_writes == [
+        ("notebook:1", [("https://docs.example.com/b", "fetched", None)])
+    ]
+
+
+@pytest.mark.asyncio
+async def test_search_cache_scope_is_the_notebook(backend):
+    state = backend
+    state.client.search_results = [hit("https://docs.example.com/a")]
+    state.client.fetch_texts = {"https://docs.example.com/a": "Text A"}
+    state.seen_by_notebook["notebook:1"] = {
+        "https://docs.example.com/a": {
+            "id": "notebook_url:1",
+            "url": "https://docs.example.com/a",
+            "status": "imported",
+        }
+    }
+
+    output = await research_search_command(
+        ResearchSearchInput(query="q", notebook_id="notebook:2", user_id=USER_ID)
+    )
+
+    assert state.client.fetch_calls == ["https://docs.example.com/a"]
+    assert output.skipped_count == 0
+
+
+@pytest.mark.asyncio
+async def test_search_records_a_tool_failure(backend):
+    state = backend
+    state.client.search_results = [
+        hit("https://docs.example.com/a"),
+        hit("https://docs.example.com/b"),
+    ]
+    state.client.fetch_texts = {"https://docs.example.com/a": "Text A"}
+    state.client.fetch_errors = {
+        "https://docs.example.com/b": McpToolError("web_scraper", "HTTP 401"),
+    }
+
+    await research_search_command(
+        ResearchSearchInput(query="q", notebook_id="notebook:1", user_id=USER_ID)
+    )
+
+    assert state.cache_writes == [
+        (
+            "notebook:1",
+            [
+                ("https://docs.example.com/a", "fetched", None),
+                ("https://docs.example.com/b", "failed", None),
+            ],
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_search_does_not_cache_a_transport_failure(backend):
+    state = backend
+    state.client.search_results = [
+        hit("https://docs.example.com/a"),
+        hit("https://docs.example.com/b"),
+    ]
+    state.client.fetch_texts = {"https://docs.example.com/a": "Text A"}
+    state.client.fetch_errors = {
+        "https://docs.example.com/b": ExternalServiceError("request timed out")
+    }
+
+    await research_search_command(
+        ResearchSearchInput(query="q", notebook_id="notebook:1", user_id=USER_ID)
+    )
+
+    assert state.cache_writes == [
+        ("notebook:1", [("https://docs.example.com/a", "fetched", None)])
+    ]
+
+
+@pytest.mark.asyncio
+async def test_search_records_an_empty_page(backend):
+    state = backend
+    state.client.search_results = [hit("https://docs.example.com/a")]
+    state.client.fetch_texts = {"https://docs.example.com/a": ""}
+
+    await research_search_command(
+        ResearchSearchInput(query="q", notebook_id="notebook:1", user_id=USER_ID)
+    )
+
+    assert state.cache_writes == [
+        ("notebook:1", [("https://docs.example.com/a", "empty", None)])
+    ]
 
 
 class InFlightTrackingClient(FakeMcpClient):
