@@ -4,13 +4,15 @@ import { NotebookResponse } from '@/lib/types/api'
 import { NotebookHeader } from './NotebookHeader'
 
 const mutateAsync = vi.fn()
+const mutate = vi.fn()
 
 vi.mock('@/lib/hooks/use-notebooks', () => ({
-  useUpdateNotebook: () => ({ mutateAsync, mutate: vi.fn() }),
+  useUpdateNotebook: () => ({ mutateAsync, mutate }),
 }))
 
 vi.mock('./NotebookDeleteDialog', () => ({
-  NotebookDeleteDialog: () => null,
+  NotebookDeleteDialog: ({ open }: { open: boolean }) =>
+    open ? <div>delete-dialog</div> : null,
 }))
 
 const notebook: NotebookResponse = {
@@ -28,6 +30,7 @@ describe('NotebookHeader', () => {
   beforeEach(() => {
     mutateAsync.mockReset()
     mutateAsync.mockResolvedValue(undefined)
+    mutate.mockReset()
   })
 
   // An empty description used to be sent as `undefined`, i.e. dropped from the
@@ -46,5 +49,27 @@ describe('NotebookHeader', () => {
         data: { description: '' },
       })
     )
+  })
+
+  it('offers archive and delete from the actions menu', async () => {
+    render(<NotebookHeader notebook={notebook} />)
+
+    const actions = screen.getByRole('button', { name: 'common.actions' })
+    actions.focus()
+    fireEvent.keyDown(actions, { key: 'Enter' })
+    expect(await screen.findByText('notebooks.archive')).toBeInTheDocument()
+    expect(screen.getByText('common.delete')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('notebooks.archive'))
+    expect(mutate).toHaveBeenCalledWith({
+      id: 'notebook:n1',
+      data: { archived: true },
+    })
+
+    const actionsAgain = screen.getByRole('button', { name: 'common.actions' })
+    actionsAgain.focus()
+    fireEvent.keyDown(actionsAgain, { key: 'Enter' })
+    fireEvent.click(await screen.findByText('common.delete'))
+    expect(await screen.findByText('delete-dialog')).toBeInTheDocument()
   })
 })
