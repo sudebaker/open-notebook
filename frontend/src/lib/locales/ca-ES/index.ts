@@ -10,6 +10,7 @@ export const caES = {
     edit: "Edita",
     theme: "Tema",
     signOut: "Tanca la sessió",
+    openMenu: "Obre el menú",
     noMatches: "No s'ha trobat cap coincidència",
     tryDifferentSearch: "Prova amb un terme de cerca diferent.",
     light: "Clar",

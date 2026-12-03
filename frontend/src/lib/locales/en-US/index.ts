@@ -8,6 +8,7 @@ export const enUS = {
     edit: "Edit",
     theme: "Theme",
     signOut: "Sign Out",
+    openMenu: "Open menu",
     noMatches: "No matches found",
     tryDifferentSearch: "Try using a different search term.",
     light: "Light",

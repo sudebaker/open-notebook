@@ -10,6 +10,7 @@ export const frFR = {
     edit: "Modifier",
     theme: "Thème",
     signOut: "Se déconnecter",
+    openMenu: "Ouvrir le menu",
     noMatches: "Aucun résultat trouvé",
     tryDifferentSearch: "Essayez d'utiliser un terme de recherche différent.",
     light: "Clair",

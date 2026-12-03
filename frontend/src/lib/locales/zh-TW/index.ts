@@ -10,6 +10,7 @@ export const zhTW = {
     edit: "編輯",
     theme: "主題",
     signOut: "登出",
+    openMenu: "開啟選單",
     noMatches: "沒有找到匹配項",
     tryDifferentSearch: "請嘗試使用不同的關鍵詞搜尋。",
     light: "亮色",

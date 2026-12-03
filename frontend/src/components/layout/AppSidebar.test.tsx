@@ -82,4 +82,29 @@ describe('AppSidebar', () => {
     // In collapsed mode, app name shouldn't be visible (as text)
     expect(screen.queryByText('common.appName')).toBeNull()
   })
+
+  it('keeps the sign-out action reachable when the sidebar is shorter than its content', () => {
+    render(<AppSidebar />)
+
+    const nav = document.querySelector('.app-sidebar nav')
+    const signOut = screen.getByRole('button', { name: 'common.signOut' })
+
+    // jsdom cannot lay out the flex column, so pin the contract that keeps
+    // the footer on screen: the nav shrinks and scrolls, the footer does not.
+    expect(nav?.className.split(/\s+/)).toContain('min-h-0')
+    expect(nav?.className.split(/\s+/)).toContain('overflow-y-auto')
+    expect(signOut.parentElement?.className.split(/\s+/)).toContain('shrink-0')
+  })
+
+  it('renders fully expanded without the collapse handle in the mobile drawer', () => {
+    vi.mocked(useSidebarStore).mockReturnValue({
+      isCollapsed: true,
+      toggleCollapse: vi.fn(),
+    } as any)
+
+    render(<AppSidebar variant="drawer" />)
+
+    expect(screen.getByText('common.appName')).toBeDefined()
+    expect(screen.queryByTestId('sidebar-toggle')).toBeNull()
+  })
 })

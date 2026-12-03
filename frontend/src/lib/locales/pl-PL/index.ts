@@ -10,6 +10,7 @@ export const plPL = {
     edit: "Edytuj",
     theme: "Motyw",
     signOut: "Wyloguj się",
+    openMenu: "Otwórz menu",
     noMatches: "Brak pasujących wyników",
     tryDifferentSearch: "Spróbuj użyć innego hasła wyszukiwania.",
     light: "Jasny",

@@ -10,6 +10,7 @@ export const ptBR = {
     edit: "Editar",
     theme: "Tema",
     signOut: "Sair",
+    openMenu: "Abrir menu",
     noMatches: "Nenhum resultado encontrado",
     tryDifferentSearch: "Tente usar um termo de busca diferente.",
     light: "Claro",
