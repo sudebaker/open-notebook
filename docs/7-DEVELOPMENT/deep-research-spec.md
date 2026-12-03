@@ -173,7 +173,7 @@ Response `202`:
 
 ### 4.4 Data model (new tables)
 
-One new SCHEMAFULL table, added via a migration (`N.surrealql` + `N_down.surrealql`) and registered in `AsyncMigrationManager` (migrations are hand-listed, not discovered):
+Two new SCHEMAFULL tables, added via a migration (`N.surrealql` + `N_down.surrealql`) and registered in `AsyncMigrationManager` (migrations are hand-listed, not discovered):
 
 `research_candidate` — a durable record per web hit, so search and import are two separate jobs that don't re-scrape:
 
@@ -230,7 +230,7 @@ Rules:
 | Case | Behaviour |
 |---|---|
 | No search results | `research_search` completes with `candidates: []`; UI shows an explicit "no results" state, not an error. |
-| A page fails to load (scraper error/timeout) | Candidate is kept with `excerpt` from the search snippet and `full_text=None`, `fetch_status="failed"`; the user can still see it but importing it is refused (or warned) since there is no text. The URL is cached as `failed`, so later searches skip it. |
+| A page fails to load (scraper error/HTTP error) | Candidate is kept with `excerpt` from the search snippet and `full_text=None`, `fetch_status="failed"`; the user can still see it but importing it is refused (or warned) since there is no text. The URL is cached as `failed`, so later searches skip it. |
 | URL already seen in this notebook | Not scraped again; counted in `skipped_count` and absent from the candidate list. Imported, fetched-but-not-imported and failed URLs all count as seen (the cache has no TTL and dies with the notebook). |
 | A transport failure while fetching | Not written to the cache: the job retries and must re-fetch those pages. If no page produced text, the command raises so the retry policy runs. |
 | Non-textual result (PDF/image) | v1: treated as a failed/empty fetch (`fetch_status="failed"`, no text). PDF extraction is a non-goal; flagged as future work. |

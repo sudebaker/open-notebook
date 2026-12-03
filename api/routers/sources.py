@@ -768,6 +768,7 @@ async def _create_source_sync_path(
     content_state: dict[str, Any],
     transformation_ids: List[str],
     current_user: User,
+    file_path: Optional[str] = None,
 ) -> SourceResponse:
     """SYNC PATH: Execute synchronously using execute_command_sync."""
     logger.info("Using sync processing path")
@@ -778,10 +779,21 @@ async def _create_source_sync_path(
         import commands.source_commands  # noqa: F401
         from commands.source_commands import SourceProcessingInput
 
+        # Persist the asset before linking, exactly like the async path: a link
+        # source's URL must exist when add_to_notebook records it in the
+        # notebook's seen-URL cache.
+        if source_data.type == "link":
+            source_asset = Asset(url=source_data.url)
+        elif source_data.type == "upload":
+            source_asset = Asset(file_path=file_path or source_data.file_path)
+        else:
+            source_asset = None
+
         # Create source record - let SurrealDB generate the ID
         source = Source(
             title=source_data.title or PLACEHOLDER_SOURCE_TITLE,
             topics=[],
+            asset=source_asset,
             owner=current_user.id,
         )
         await source.save()
@@ -887,7 +899,7 @@ async def create_source(
                 source_data, content_state, transformation_ids, file_path, current_user
             )
         return await _create_source_sync_path(
-            source_data, content_state, transformation_ids, current_user
+            source_data, content_state, transformation_ids, current_user, file_path
         )
 
     except HTTPException:

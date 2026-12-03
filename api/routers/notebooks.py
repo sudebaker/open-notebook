@@ -16,6 +16,7 @@ from api.models import (
 from api.ownership import assert_owner, get_or_404, get_owned_or_404, owner_filter_id
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.notebook import Notebook, Source
+from open_notebook.domain.notebook_url import IMPORTED, record_notebook_urls
 from open_notebook.domain.user import User
 from open_notebook.exceptions import (
     InvalidInputError,
@@ -420,7 +421,7 @@ async def add_source_to_notebook(
         # Both ends must be visible to the caller: a foreign notebook and a
         # foreign source are both reported as 404.
         await get_owned_or_404(Notebook, notebook_id, current_user)
-        await get_owned_or_404(Source, source_id, current_user)
+        source = await get_owned_or_404(Source, source_id, current_user)
 
         # Check if reference already exists (idempotency)
         existing_ref = await repo_query(
@@ -439,6 +440,14 @@ async def add_source_to_notebook(
                     "notebook_id": ensure_record_id(notebook_id),
                     "source_id": ensure_record_id(source_id),
                 },
+            )
+
+        # This link is also the notebook's "seen" signal, so a later research
+        # search skips the URL. Best-effort: the cache never blocks the link.
+        if source.asset and source.asset.url:
+            await record_notebook_urls(
+                notebook_id,
+                [(source.asset.url, IMPORTED, str(source.id))],
             )
 
         return {"message": "Source linked to notebook successfully"}

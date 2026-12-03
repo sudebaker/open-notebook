@@ -170,10 +170,11 @@ async def research_search_command(
         await client.aclose()
 
     logger.info(
-        "Research search completed: {} hits, {} fetched, {} failed",
+        "Research search completed: {} hits, {} fetched, {} failed, {} already seen",
         len(hits),
         persisted.candidate_count - persisted.failed_count,
         persisted.failed_count,
+        persisted.skipped_count,
     )
     return persisted
 
@@ -251,20 +252,6 @@ async def _persist_candidates(
         # No cache write happens before this: a retry must re-fetch.
         raise transport_failures[0]
 
-    if notebook_id:
-        cache_entries: List[Tuple[str, str, Optional[str]]] = []
-        for hit, fetched, cacheable in fetched_pairs:
-            if not cacheable:
-                continue
-            if fetched is None:
-                cache_entries.append((hit.url, FAILED, None))
-            elif fetched.text.strip():
-                cache_entries.append((hit.url, FETCHED, None))
-            else:
-                cache_entries.append((hit.url, EMPTY, None))
-        if cache_entries:
-            await record_notebook_urls(notebook_id, cache_entries, known=known)
-
     candidate_ids: List[str] = []
     failed_count = 0
     for hit, fetched, _ in fetched_pairs:
@@ -296,6 +283,24 @@ async def _persist_candidates(
         )
         await candidate.save()
         candidate_ids.append(str(candidate.id))
+
+    # Cache only after every candidate was persisted: if this job fails before
+    # that (a save error, a worker restart, a cancellation), the retry must find
+    # the URLs unseen and scrape them again rather than silently returning
+    # nothing because the cache already claimed them.
+    if notebook_id:
+        cache_entries: List[Tuple[str, str, Optional[str]]] = []
+        for hit, fetched, cacheable in fetched_pairs:
+            if not cacheable:
+                continue
+            if fetched is None:
+                cache_entries.append((hit.url, FAILED, None))
+            elif fetched.text.strip():
+                cache_entries.append((hit.url, FETCHED, None))
+            else:
+                cache_entries.append((hit.url, EMPTY, None))
+        if cache_entries:
+            await record_notebook_urls(notebook_id, cache_entries, known=known)
 
     return ResearchSearchOutput(
         success=True,

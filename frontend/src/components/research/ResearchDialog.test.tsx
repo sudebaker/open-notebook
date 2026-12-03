@@ -35,5 +35,17 @@ describe('ResearchDialog', () => {
     render(<ResearchDialog open onOpenChange={vi.fn()} notebookId="notebook:1" />)
 
     expect(screen.getByText('research.skippedCount:7')).toBeInTheDocument()
+    // All hits were skipped; the generic "no results" advice would be false.
+    expect(screen.queryByText('research.noResults')).not.toBeInTheDocument()
+  })
+
+  it('hides the skipped line when nothing was skipped', () => {
+    researchMock.skippedCount = 0
+    render(<ResearchDialog open onOpenChange={vi.fn()} notebookId="notebook:1" />)
+
+    expect(
+      screen.queryByText('research.skippedCount:0')
+    ).not.toBeInTheDocument()
+    researchMock.skippedCount = 7
   })
 })

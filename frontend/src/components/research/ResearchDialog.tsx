@@ -97,7 +97,7 @@ export function ResearchDialog({ open, onOpenChange, notebookId }: ResearchDialo
             </p>
           )}
 
-          {hasNoResults && (
+          {hasNoResults && research.skippedCount === 0 && (
             <div className="rounded-md border p-6 text-center">
               <p className="text-sm font-medium">{t('research.noResults')}</p>
               <p className="mt-1 text-xs text-muted-foreground">{t('research.noResultsDesc')}</p>

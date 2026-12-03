@@ -460,6 +460,56 @@ async def test_search_does_not_cache_a_transport_failure(backend):
 
 
 @pytest.mark.asyncio
+async def test_search_all_hits_cached_returns_no_candidates(backend):
+    state = backend
+    state.client.search_results = [
+        hit("https://docs.example.com/a"),
+        hit("https://docs.example.com/b"),
+    ]
+    state.seen_by_notebook["notebook:1"] = {
+        "https://docs.example.com/a": {
+            "id": "notebook_url:1",
+            "url": "https://docs.example.com/a",
+            "status": "fetched",
+        },
+        "https://docs.example.com/b": {
+            "id": "notebook_url:2",
+            "url": "https://docs.example.com/b",
+            "status": "failed",
+        },
+    }
+
+    output = await research_search_command(
+        ResearchSearchInput(query="q", notebook_id="notebook:1", user_id=USER_ID)
+    )
+
+    assert output.candidate_count == 0
+    assert output.skipped_count == 2
+    assert state.client.fetch_calls == []
+    assert state.cache_writes == []
+
+
+@pytest.mark.asyncio
+async def test_candidate_save_failure_does_not_poison_the_cache(backend, monkeypatch):
+    """A failed persistence pass must not mark URLs as seen for the retry."""
+    state = backend
+    state.client.search_results = [hit("https://docs.example.com/a")]
+    state.client.fetch_texts = {"https://docs.example.com/a": "Text A"}
+
+    async def broken_save(self):
+        raise RuntimeError("transient db error")
+
+    monkeypatch.setattr(RecordingCandidate, "save", broken_save)
+
+    with pytest.raises(RuntimeError):
+        await research_search_command(
+            ResearchSearchInput(query="q", notebook_id="notebook:1", user_id=USER_ID)
+        )
+
+    assert state.cache_writes == []
+
+
+@pytest.mark.asyncio
 async def test_search_records_an_empty_page(backend):
     state = backend
     state.client.search_results = [hit("https://docs.example.com/a")]
