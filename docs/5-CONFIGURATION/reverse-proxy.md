@@ -21,9 +21,9 @@ For this to work, the browser must send its API calls to your public URL too. Th
 When the UI loads, it asks the Next.js server (`GET /config`) where the API is:
 
 1. If `API_URL` is set, that value is used. (`NEXT_PUBLIC_API_URL` is accepted as an older name.)
-2. Otherwise the server builds it from the request: the `X-Forwarded-Proto` header (or the request's own scheme), the hostname from the `Host` header, and **port 5055**. A page loaded from `http://192.168.1.50:8502` calls the API at `http://192.168.1.50:5055`.
+2. Otherwise `GET /config` returns an empty URL and the browser sends its API calls to its own origin: the Next.js server proxies `/api/*` to `INTERNAL_API_URL` (default `http://localhost:5055`). The API no longer needs to be reachable from the browser at all, so it can stay bound to `localhost`.
 
-Auto-detection is fine when the browser can reach port 5055 directly (localhost, a LAN). Behind a reverse proxy it produces `https://notebook.example.com:5055`, which usually doesn't exist. **Behind a reverse proxy, set `API_URL` to your public URL**, without `/api`:
+Behind a reverse proxy this works as long as the frontend server itself can reach the API at `INTERNAL_API_URL` — the browser only ever talks to the frontend origin. **Set `API_URL` to your public API URL only when the browser must call the API directly on a different public address**, without `/api`:
 
 ```yaml
 services:
@@ -32,7 +32,7 @@ services:
       - API_URL=https://notebook.example.com
 ```
 
-Apply it with `docker compose up -d`. When auto-detection is used, the container log shows `[runtime-config] Auto-detected API URL: ...`, which tells you what the browser was given.
+Apply it with `docker compose up -d`. You can check what the browser will use with `curl http://localhost:3000/config`: an empty `apiUrl` means the same-origin proxy is in effect, while a set `API_URL` is returned verbatim.
 
 All variables mentioned here are listed in the [Environment Reference](environment-reference.md#network-ports-and-urls).
 
@@ -200,17 +200,18 @@ Serve the UI at `notebook.example.com` and the API at `api.notebook.example.com`
 
 ## Access from other machines without a proxy
 
-On a LAN you can skip the proxy. Publish both ports (the shipped compose file does) and open `http://<server-ip>:8502`. Auto-detection sends API calls to `http://<server-ip>:5055`, so port 5055 must be reachable from the client:
+On a LAN you can skip the proxy and open `http://<server-ip>:8502`, which the shipped compose file publishes.
+
+Without `API_URL`, the browser sends its API calls to its own origin — the Next.js address — and the server forwards them to `http://localhost:5055` inside the container. The API port needs no publishing and no firewall rule. A separate rule is only needed when external scripts must call the API directly on the host:
 
 ```bash
 # On the server, if a firewall is active: allow only your LAN (adjust the subnet)
 sudo ufw allow from 192.168.1.0/24 to any port 8502 proto tcp
-sudo ufw allow from 192.168.1.0/24 to any port 5055 proto tcp
 ```
 
 Without a reverse proxy, traffic is plain HTTP, including the session token. Only do this on a network you trust, complete the first-run admin setup before opening the ports, and never expose these ports to the internet. Docker publishes ports through its own iptables rules, which can bypass UFW; to keep a port private, bind it to `127.0.0.1` in `docker-compose.yml` instead.
 
-If you changed the host side of the API port mapping (for example `"5056:5055"`), auto-detection still assumes 5055: set `API_URL=http://<server-ip>:5056`.
+Changing the host side of the API port mapping (for example `"5056:5055"`) does not affect the UI: browser API calls go through the frontend's own origin and the server forwards them to `localhost:5055` inside the container regardless of the published port. Only a browser forced to call the published port directly needs `API_URL=http://<server-ip>:5056`; plain API clients (scripts, MCP) use that address without any configuration.
 
 ---
 
@@ -294,14 +295,14 @@ The request had no `Authorization: Bearer <session-token>` header. Expected when
 
 ### Browser console logs
 
-The `[Config]` messages in the browser console only appear in development builds (`npm run dev`). On the Docker image, use the container log line `[runtime-config] Auto-detected API URL` and the **Attempted URL** in the error overlay instead.
+The `[Config]` messages in the browser console only appear in development builds (`npm run dev`). On the Docker image, check what the browser was given with `GET /config` — it returns `{"apiUrl": ...}`, where an empty value means the same-origin proxy is in effect — and the **Attempted URL** in the error overlay.
 
 ---
 
 ## Checklist
 
 1. HTTPS in front, app ports bound to `127.0.0.1` or not published.
-2. `API_URL` set to the public URL (no `/api`), applied with `docker compose up -d`.
+2. If the API has its own public address, `API_URL` set to it (no `/api`), applied with `docker compose up -d`. Otherwise nothing to configure: browser API calls go through the frontend origin.
 3. Proxy timeouts of at least 600 seconds.
 4. Proxy body limit matching `OPEN_NOTEBOOK_MAX_UPLOAD_SIZE_MB`.
 5. The admin account created, and `CORS_ORIGINS` set to your domain.
