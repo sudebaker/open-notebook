@@ -418,7 +418,7 @@ async def research_import_command(
         # The DB column is option<record<source>>; assigning a string skips the
         # model's field validator (validate_assignment is off) and SurrealDB
         # rejects the update, so convert explicitly.
-        candidate.source_id = ensure_record_id(source.id)
+        candidate.source_id = ensure_record_id(str(source.id))
         candidate.already_imported = True
         await candidate.save()
         created += 1

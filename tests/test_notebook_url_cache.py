@@ -107,7 +107,9 @@ async def test_delete_is_strict(monkeypatch) -> None:
 async def test_linking_a_link_source_records_it(monkeypatch) -> None:
     recorded: list[tuple[str, list]] = []
 
-    async def fake_record(notebook_id: str, entries: list, *, known: Any = None) -> None:
+    async def fake_record(
+        notebook_id: str, entries: list, *, known: Any = None
+    ) -> None:
         recorded.append((notebook_id, list(entries)))
 
     monkeypatch.setattr(
