@@ -1,0 +1,26 @@
+-- Migration 34: per-notebook seen-URL cache (deep research).
+-- One lightweight row per URL a notebook has seen, so later searches skip the
+-- scrape and remember pages that failed (e.g. 401). Rows live only as long as
+-- the notebook: Notebook.delete() removes them explicitly.
+
+DEFINE TABLE IF NOT EXISTS notebook_url SCHEMAFULL;
+
+DEFINE FIELD IF NOT EXISTS notebook ON TABLE notebook_url TYPE record<notebook>;
+DEFINE FIELD IF NOT EXISTS url ON TABLE notebook_url TYPE string;
+DEFINE FIELD IF NOT EXISTS status ON TABLE notebook_url TYPE string
+  ASSERT $value IN ['fetched', 'empty', 'failed', 'imported'];
+DEFINE FIELD IF NOT EXISTS source ON TABLE notebook_url TYPE option<record<source>>;
+DEFINE FIELD IF NOT EXISTS created ON notebook_url DEFAULT time::now() VALUE $before OR time::now();
+DEFINE FIELD IF NOT EXISTS updated ON notebook_url DEFAULT time::now() VALUE time::now();
+
+DEFINE INDEX IF NOT EXISTS idx_notebook_url_notebook ON TABLE notebook_url COLUMNS notebook;
+
+-- Backfill existing link sources so current notebooks start protected.
+FOR $ref IN (SELECT * FROM reference) {
+  LET $u = (SELECT VALUE asset.url FROM ONLY $ref.in);
+  IF $u != NONE AND $u != NULL
+     AND count((SELECT * FROM notebook_url WHERE notebook = $ref.out AND url = $u)) == 0 {
+    CREATE notebook_url SET
+      notebook = $ref.out, url = $u, status = "imported", source = $ref.in;
+  };
+};

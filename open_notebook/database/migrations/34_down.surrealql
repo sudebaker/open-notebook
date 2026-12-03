@@ -1,0 +1,2 @@
+-- Migration 34 rollback: drop the per-notebook URL cache.
+REMOVE TABLE IF EXISTS notebook_url;
