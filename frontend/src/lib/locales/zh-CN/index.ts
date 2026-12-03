@@ -10,6 +10,7 @@ export const zhCN = {
     edit: "编辑",
     theme: "主题",
     signOut: "退出登录",
+    openMenu: "打开菜单",
     noMatches: "未找到匹配项",
     tryDifferentSearch: "尝试使用不同的搜索词。",
     light: "浅色",

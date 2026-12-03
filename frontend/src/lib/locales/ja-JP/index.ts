@@ -10,6 +10,7 @@ export const jaJP = {
     edit: "編集",
     theme: "テーマ",
     signOut: "サインアウト",
+    openMenu: "メニューを開く",
     noMatches: "一致する結果がありません",
     tryDifferentSearch: "別の検索ワードをお試しください。",
     light: "ライト",

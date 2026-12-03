@@ -13,6 +13,7 @@ export const deDE = {
     edit: "Bearbeiten",
     theme: "Design",
     signOut: "Abmelden",
+    openMenu: "Menü öffnen",
     noMatches: "Keine Treffer gefunden",
     tryDifferentSearch: "Versuche es mit einem anderen Suchbegriff.",
     light: "Hell",

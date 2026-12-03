@@ -10,6 +10,7 @@ export const ruRU = {
     edit: "Редактировать",
     theme: "Тема",
     signOut: "Выйти",
+    openMenu: "Открыть меню",
     noMatches: "Совпадений не найдено",
     tryDifferentSearch: "Попробуйте другой поисковый запрос.",
     light: "Светлая",

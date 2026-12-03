@@ -10,6 +10,7 @@ export const itIT = {
     edit: "Modifica",
     theme: "Tema",
     signOut: "Esci",
+    openMenu: "Apri menu",
     noMatches: "Nessun risultato trovato",
     tryDifferentSearch: "Prova con un termine di ricerca diverso.",
     light: "Chiaro",

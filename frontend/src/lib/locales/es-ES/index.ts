@@ -10,6 +10,7 @@ export const esES = {
     edit: "Editar",
     theme: "Tema",
     signOut: "Cerrar sesión",
+    openMenu: "Abrir menú",
     noMatches: "No se encontraron coincidencias",
     tryDifferentSearch: "Intenta usar un término de búsqueda diferente.",
     light: "Claro",

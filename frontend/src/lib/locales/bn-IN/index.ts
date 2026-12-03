@@ -10,6 +10,7 @@ export const bnIN = {
     edit: "সম্পাদনা",
     theme: "থিম",
     signOut: "সাইন আউট",
+    openMenu: "মেনু খুলুন",
     noMatches: "কোনো মিল পাওয়া যায়নি",
     tryDifferentSearch: "একটি ভিন্ন অনুসন্ধান শব্দ ব্যবহার করার চেষ্টা করুন।",
     light: "হালকা",

@@ -95,13 +95,24 @@ function LogoPebbles({ className }: { className?: string }) {
 
 type CreateTarget = 'source' | 'notebook' | 'podcast'
 
-export function AppSidebar() {
+interface AppSidebarProps {
+  /** ``drawer`` renders the mobile off-canvas panel: always expanded and
+   * without the desktop collapse handle. */
+  variant?: 'desktop' | 'drawer'
+  /** Called after an action that should close the mobile drawer. */
+  onNavigate?: () => void
+}
+
+export function AppSidebar({ variant = 'desktop', onNavigate }: AppSidebarProps) {
   const { t } = useTranslation()
   const { logout } = useAuth()
   const { user } = useAuthStore()
   const navigation = getNavigation(t, user?.role === 'admin')
   const pathname = usePathname()
-  const { isCollapsed, toggleCollapse } = useSidebarStore()
+  const { isCollapsed: storedCollapsed, toggleCollapse } = useSidebarStore()
+  // The persisted collapse state is a desktop preference; the mobile drawer
+  // always shows the full navigation.
+  const isCollapsed = variant === 'desktop' && storedCollapsed
   const { openSourceDialog, openNotebookDialog, openPodcastDialog } = useCreateDialogs()
 
   // The active item is the longest href that prefixes the current path.
@@ -123,6 +134,10 @@ export function AppSidebar() {
 
   const handleCreateSelection = (target: CreateTarget) => {
     setCreateMenuOpen(false)
+
+    // A create dialog opens over the mobile drawer; close the drawer first so
+    // the dialog is not left behind an off-canvas panel.
+    onNavigate?.()
 
     if (target === 'source') {
       openSourceDialog()
@@ -167,22 +182,24 @@ export function AppSidebar() {
                   {t('common.appName')}
                 </span>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={toggleCollapse}
-                className="text-sidebar-foreground hover:bg-sidebar-accent"
-                data-testid="sidebar-toggle"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
+              {variant === 'desktop' && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={toggleCollapse}
+                  className="text-sidebar-foreground hover:bg-sidebar-accent"
+                  data-testid="sidebar-toggle"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+              )}
             </>
           )}
         </div>
 
         <nav
           className={cn(
-            'flex-1 space-y-1 py-4',
+            'flex-1 min-h-0 space-y-1 py-4 overflow-y-auto',
             isCollapsed ? 'px-2' : 'px-3'
           )}
         >
@@ -296,7 +313,7 @@ export function AppSidebar() {
                     return (
                       <Tooltip key={item.name}>
                         <TooltipTrigger asChild>
-                          <Link href={item.href}>
+                          <Link href={item.href} onClick={onNavigate}>
                             {button}
                           </Link>
                         </TooltipTrigger>
@@ -306,7 +323,7 @@ export function AppSidebar() {
                   }
 
                   return (
-                    <Link key={item.name} href={item.href}>
+                    <Link key={item.name} href={item.href} onClick={onNavigate}>
                       {button}
                     </Link>
                   )
@@ -318,7 +335,7 @@ export function AppSidebar() {
 
         <div
           className={cn(
-            'border-t border-sidebar-border p-3 space-y-2',
+            'border-t border-sidebar-border p-3 space-y-2 shrink-0',
             isCollapsed && 'px-2'
           )}
         >

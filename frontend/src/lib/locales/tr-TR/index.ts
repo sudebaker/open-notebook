@@ -10,6 +10,7 @@ export const trTR = {
     edit: "Düzenle",
     theme: "Tema",
     signOut: "Çıkış Yap",
+    openMenu: "Menüyü aç",
     noMatches: "Eşleşme bulunamadı",
     tryDifferentSearch: "Farklı bir arama terimi deneyin.",
     light: "Açık",
