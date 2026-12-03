@@ -361,9 +361,15 @@ class TestConnectionTest:
 
 class TestResearchGuard:
     def test_search_is_rejected_when_unconfigured(self, client):
-        with patch(
-            "api.routers.research.get_mcp_orchestrator_config",
-            new=AsyncMock(return_value=("", "")),
+        with (
+            patch(
+                "api.routers.research.get_owned_or_404",
+                new=AsyncMock(return_value=object()),
+            ),
+            patch(
+                "api.routers.research.get_mcp_orchestrator_config",
+                new=AsyncMock(return_value=("", "")),
+            ),
         ):
             response = client.post(
                 "/api/research/search",
@@ -375,6 +381,10 @@ class TestResearchGuard:
 
     def test_search_is_queued_when_configured(self, client):
         with (
+            patch(
+                "api.routers.research.get_owned_or_404",
+                new=AsyncMock(return_value=object()),
+            ),
             patch(
                 "api.routers.research.get_mcp_orchestrator_config",
                 new=AsyncMock(return_value=(ORCHESTRATOR_URL, "secret")),

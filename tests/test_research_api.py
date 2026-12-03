@@ -65,6 +65,11 @@ class TestSubmitSearch:
             "api.routers.research.get_owned_or_404",
             AsyncMock(return_value=object()),
         )
+        # And refuses to queue until the orchestrator is configured.
+        monkeypatch.setattr(
+            "api.routers.research.get_mcp_orchestrator_config",
+            AsyncMock(return_value=("http://mcp.test", "test-key")),
+        )
 
     def test_returns_201_with_a_job_id(self, client, submitted):
         response = client.post(

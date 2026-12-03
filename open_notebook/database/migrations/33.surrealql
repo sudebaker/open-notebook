@@ -1,4 +1,4 @@
--- Migration 30: MCP orchestrator URL in the Integrations settings
+-- Migration 33: MCP orchestrator URL in the Integrations settings
 -- content_settings lives on the SCHEMALESS `open_notebook` table, so the new
 -- field needs no DEFINE FIELD. Backfill an explicit NULL on the existing
 -- settings record so operators see the field is unset (the

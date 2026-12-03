@@ -23,6 +23,12 @@ vi.mock('@/lib/hooks/use-capabilities', () => ({
   useCapabilities: vi.fn(),
 }))
 
+// Settings → Integrations has its own state and Save control; these tests only
+// exercise the content-processing form, so render the form without it.
+vi.mock('@/components/settings/IntegrationsSection', () => ({
+  IntegrationsSection: () => null,
+}))
+
 import { useSettings, useUpdateSettings } from '@/lib/hooks/use-settings'
 import { useCapabilities } from '@/lib/hooks/use-capabilities'
 

@@ -108,11 +108,14 @@ def backend(monkeypatch):
         state["duplicate_owner"] = owner_id
         return []
 
+    async def fake_build_mcp_client():
+        return FakeMcpClient()
+
     RecordingCandidate.saved = []
     RecordingCandidate.existing = {}
     RecordingSource.created = []
 
-    monkeypatch.setattr(research_commands, "_build_mcp_client", FakeMcpClient)
+    monkeypatch.setattr(research_commands, "_build_mcp_client", fake_build_mcp_client)
     monkeypatch.setattr(
         research_commands, "find_duplicate_sources", fake_find_duplicates
     )
@@ -253,6 +256,10 @@ def test_search_route_passes_the_session_user(client, default_user):
     with (
         patch(
             "api.routers.research.get_owned_or_404", AsyncMock(return_value=object())
+        ),
+        patch(
+            "api.routers.research.get_mcp_orchestrator_config",
+            AsyncMock(return_value=("http://mcp.test", "test-key")),
         ),
         patch(
             "api.command_service.CommandService.submit_command_job",
