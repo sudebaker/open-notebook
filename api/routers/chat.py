@@ -395,7 +395,14 @@ async def execute_chat(
         state_values = current_state.values if current_state else {}
         state_values["messages"] = state_values.get("messages", [])
         state_values["context"] = request.context
-        state_values["notebook"] = notebook
+        # The SQLite checkpointer msgpack-encodes the turn state, and a
+        # Notebook instance is not serializable. The prompt only needs these
+        # two fields, so checkpoint plain data instead of the domain model.
+        state_values["notebook"] = (
+            {"name": notebook.name, "description": notebook.description}
+            if notebook
+            else None
+        )
         state_values["model_override"] = model_override
 
         # Add user message to state

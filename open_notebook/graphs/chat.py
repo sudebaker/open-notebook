@@ -12,7 +12,6 @@ from typing_extensions import TypedDict
 
 from open_notebook.ai.provision import provision_langchain_model
 from open_notebook.config import LANGGRAPH_CHECKPOINT_FILE
-from open_notebook.domain.notebook import Notebook
 from open_notebook.exceptions import IncompleteGenerationError, OpenNotebookError
 from open_notebook.utils import clean_thinking_content
 from open_notebook.utils.error_classifier import classify_error
@@ -21,7 +20,7 @@ from open_notebook.utils.text_utils import extract_text_content
 
 class ThreadState(TypedDict):
     messages: Annotated[list, add_messages]
-    notebook: Optional[Notebook]
+    notebook: Optional[dict]
     context: Optional[str]
     context_config: Optional[dict]
     model_override: Optional[str]
