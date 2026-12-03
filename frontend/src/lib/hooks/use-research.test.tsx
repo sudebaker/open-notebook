@@ -78,8 +78,8 @@ describe('useResearch', () => {
 
   it('submits the search with the notebook id and UI language', async () => {
     const { result } = setup([
-      { query: 'q', status: 'running', candidates: [] },
-      { query: 'q', status: 'completed', candidates: [] },
+      { query: 'q', status: 'running', candidates: [], skipped_count: 0 },
+      { query: 'q', status: 'completed', candidates: [], skipped_count: 0 },
     ])
     await act(async () => {
       result.current.startSearch({ query: '  black holes  ' })
@@ -99,7 +99,7 @@ describe('useResearch', () => {
   })
 
   it('keeps polling while the job is pending', async () => {
-    const { result } = setup([{ query: 'q', status: 'running', candidates: [] }])
+    const { result } = setup([{ query: 'q', status: 'running', candidates: [], skipped_count: 0 }])
     await act(async () => {
       result.current.startSearch({ query: 'q' })
       await Promise.resolve()
@@ -112,11 +112,12 @@ describe('useResearch', () => {
 
   it('stops polling once the job reaches a terminal status', async () => {
     const { result } = setup([
-      { query: 'q', status: 'running', candidates: [] },
+      { query: 'q', status: 'running', candidates: [], skipped_count: 0 },
       {
         query: 'q',
         status: 'completed',
         candidates: [candidate('1'), candidate('2', { fetch_status: 'failed' })],
+        skipped_count: 0,
       },
     ])
     await act(async () => {
@@ -133,12 +134,25 @@ describe('useResearch', () => {
     expect(researchApi.candidates).toHaveBeenCalledTimes(2)
   })
 
+  it('exposes how many hits were already seen', async () => {
+    const { result } = setup([
+      { query: 'q', status: 'completed', candidates: [], skipped_count: 4 },
+    ])
+    await act(async () => {
+      result.current.startSearch({ query: 'q' })
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(result.current.jobStatus).toBe('completed'))
+    expect(result.current.skippedCount).toBe(4)
+  })
+
   it('tracks the candidate selection', async () => {
     const { result } = setup([
       {
         query: 'q',
         status: 'completed',
         candidates: [candidate('1'), candidate('2', { fetch_status: 'failed' })],
+        skipped_count: 0,
       },
     ])
     await act(async () => {
@@ -173,6 +187,7 @@ describe('useResearch', () => {
         query: 'q',
         status: 'completed',
         candidates: [candidate('1'), candidate('2', { fetch_status: 'failed' })],
+        skipped_count: 0,
       },
     ])
     await act(async () => {
@@ -215,7 +230,7 @@ describe('useResearch', () => {
     // An error without a message exercises the localized fallback in
     // getApiErrorMessage (unmapped messages surface the backend text).
     vi.mocked(researchApi.search).mockRejectedValue(new Error(''))
-    const { result } = setup([{ query: 'q', status: 'completed', candidates: [] }])
+    const { result } = setup([{ query: 'q', status: 'completed', candidates: [], skipped_count: 0 }])
     await act(async () => {
       result.current.startSearch({ query: 'q' })
       await Promise.resolve()

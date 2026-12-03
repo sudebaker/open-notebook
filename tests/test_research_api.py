@@ -203,6 +203,23 @@ class TestCandidatesPoll:
         assert imported["domain"] == "docs.example.com"
         assert imported["title"] == "Example Page"
 
+    def test_reports_how_many_hits_were_already_seen(self, client, monkeypatch):
+        monkeypatch.setattr(
+            "api.command_service.CommandService.get_command_status",
+            self._status_for(
+                "completed",
+                {"query": "q", "candidate_ids": [], "skipped_count": 3},
+            ),
+        )
+        monkeypatch.setattr(
+            ResearchCandidate, "get_by_ids", staticmethod(AsyncMock(return_value=[]))
+        )
+
+        response = client.get("/api/research/candidates/command:job-1")
+
+        assert response.status_code == 200
+        assert response.json()["skipped_count"] == 3
+
     def test_polls_a_running_job_with_no_candidates_yet(self, client, monkeypatch):
         monkeypatch.setattr(
             "api.command_service.CommandService.get_command_status",
@@ -212,7 +229,12 @@ class TestCandidatesPoll:
         response = client.get("/api/research/candidates/command:job-1")
 
         assert response.status_code == 200
-        assert response.json() == {"query": None, "status": "running", "candidates": []}
+        assert response.json() == {
+            "query": None,
+            "status": "running",
+            "candidates": [],
+            "skipped_count": 0,
+        }
 
     @pytest.mark.parametrize(
         ("enum_status", "expected"),

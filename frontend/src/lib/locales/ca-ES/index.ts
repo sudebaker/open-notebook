@@ -1113,6 +1113,7 @@ export const caES = {
     noResults: "Sense resultats",
     noResultsDesc: "No hi ha resultats web per a aquesta consulta. Prova de reformular-la o d'ampliar la cerca.",
     resultsCount: "Resultats: {{count}}",
+    skippedCount: "Ja vistos en aquest quadern: {{count}}",
     selectAll: "Selecciona els importables",
     notImportable: "No importable",
     selectedCount: "Seleccionats: {{count}}",

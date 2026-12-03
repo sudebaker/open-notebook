@@ -1113,6 +1113,7 @@ export const plPL = {
     noResults: "Brak wyników",
     noResultsDesc: "Brak wyników w sieci dla tego zapytania. Spróbuj przeformułować zapytanie lub poszerzyć wyszukiwanie.",
     resultsCount: "Wyniki: {{count}}",
+    skippedCount: "Już widziane w tym notatniku: {{count}}",
     selectAll: "Wybierz importowalne",
     notImportable: "Nie można zaimportować",
     selectedCount: "Wybrano: {{count}}",

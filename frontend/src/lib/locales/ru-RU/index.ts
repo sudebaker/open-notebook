@@ -1113,6 +1113,7 @@ export const ruRU = {
     noResults: "Результатов нет",
     noResultsDesc: "Веб-результатов по этому запросу нет. Попробуйте переформулировать запрос или расширить поиск.",
     resultsCount: "Результаты: {{count}}",
+    skippedCount: "Уже просмотрено в этом блокноте: {{count}}",
     selectAll: "Выбрать импортируемые",
     notImportable: "Импорт недоступен",
     selectedCount: "Выбрано: {{count}}",

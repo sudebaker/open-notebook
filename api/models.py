@@ -1038,3 +1038,4 @@ class ResearchCandidatesResponse(BaseModel):
     query: Optional[str] = None
     status: str
     candidates: List[ResearchCandidateResponse] = Field(default_factory=list)
+    skipped_count: int = 0

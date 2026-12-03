@@ -1113,6 +1113,7 @@ export const zhTW = {
     noResults: "沒有結果",
     noResultsDesc: "此查詢沒有網路結果。請嘗試換個說法或擴大搜尋範圍。",
     resultsCount: "結果：{{count}}",
+    skippedCount: "此筆記本中已查看：{{count}}",
     selectAll: "選取可匯入項",
     notImportable: "無法匯入",
     selectedCount: "已選：{{count}}",

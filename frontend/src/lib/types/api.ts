@@ -350,4 +350,6 @@ export interface ResearchCandidatesResponse {
   query: string | null
   status: string
   candidates: ResearchCandidate[]
+  /** Hits skipped because the notebook had already seen their URL. */
+  skipped_count: number
 }

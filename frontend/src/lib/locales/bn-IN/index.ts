@@ -1114,6 +1114,7 @@ export const bnIN = {
     noResults: "কোনো ফলাফল পাওয়া যায়নি",
     noResultsDesc: "এই কোয়েরির জন্য কোনো ওয়েব ফলাফল নেই। কোয়েরি আলাদাভাবে লিখে বা অনুসন্ধান চওড়া করে চেষ্টা করুন।",
     resultsCount: "ফলাফল: {{count}}",
+    skippedCount: "এই নোটবুকে ইতিমধ্যে দেখা হয়েছে: {{count}}",
     selectAll: "আমদানিযোগ্য নির্বাচন",
     notImportable: "আমদানি করা যাবে না",
     selectedCount: "নির্বাচিত: {{count}}",

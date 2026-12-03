@@ -1114,6 +1114,7 @@ export const esES = {
     noResults: "Sin resultados",
     noResultsDesc: "No hay resultados web para esta consulta. Prueba a reformularla o a ampliar la búsqueda.",
     resultsCount: "Resultados: {{count}}",
+    skippedCount: "Ya vistos en este cuaderno: {{count}}",
     selectAll: "Seleccionar importables",
     notImportable: "No importable",
     selectedCount: "Seleccionados: {{count}}",

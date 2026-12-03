@@ -1113,6 +1113,7 @@ export const itIT = {
     noResults: "Nessun risultato",
     noResultsDesc: "Nessun risultato web per questa query. Prova a riformularla o ad ampliare la ricerca.",
     resultsCount: "Risultati: {{count}}",
+    skippedCount: "Già visti in questo quaderno: {{count}}",
     selectAll: "Seleziona importabili",
     notImportable: "Non importabile",
     selectedCount: "Selezionati: {{count}}",

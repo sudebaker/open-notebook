@@ -1113,6 +1113,7 @@ export const zhCN = {
     noResults: "没有结果",
     noResultsDesc: "该查询没有网络结果。请尝试换个说法或扩大搜索范围。",
     resultsCount: "结果：{{count}}",
+    skippedCount: "此笔记本中已查看：{{count}}",
     selectAll: "选择可导入项",
     notImportable: "无法导入",
     selectedCount: "已选：{{count}}",
