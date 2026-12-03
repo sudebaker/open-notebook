@@ -11,6 +11,11 @@ from surrealdb import RecordID
 
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.base import ObjectModel, OwnedObjectModel
+from open_notebook.domain.notebook_url import (
+    IMPORTED,
+    delete_notebook_urls,
+    record_notebook_urls,
+)
 from open_notebook.exceptions import (
     DatabaseOperationError,
     InvalidInputError,
@@ -315,7 +320,10 @@ class Notebook(OwnedObjectModel):
                 f"Deleted {deleted_chat_sessions} chat sessions for notebook {self.id}"
             )
 
-            # 4. Delete the notebook record itself
+            # 4. Drop the notebook's seen-URL cache: no row may outlive it.
+            await delete_notebook_urls(str(self.id))
+
+            # 5. Delete the notebook record itself
             await super().delete()
             logger.info(f"Deleted notebook {self.id}")
 
@@ -595,7 +603,15 @@ class Source(OwnedObjectModel):
         if not notebook_id:
             raise InvalidInputError("Notebook ID must be provided")
         await Notebook.get(notebook_id)  # raises NotFoundError if invalid/missing
-        return await self.relate("reference", notebook_id)
+        related = await self.relate("reference", notebook_id)
+        # Remember the link so a later research search skips re-scraping it.
+        # Best-effort: record_notebook_urls never raises.
+        if self.asset and self.asset.url:
+            await record_notebook_urls(
+                notebook_id,
+                [(self.asset.url, IMPORTED, str(self.id))],
+            )
+        return related
 
     async def vectorize(self, user_id: Optional[str] = None) -> str:
         """

@@ -5,10 +5,13 @@ normalization/dedupe decisions without a database.
 """
 
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
 from open_notebook.domain import notebook_url
+from open_notebook.domain.base import ObjectModel
+from open_notebook.domain.notebook import Asset, Notebook, Source
 
 
 @pytest.mark.asyncio
@@ -98,3 +101,51 @@ async def test_delete_is_strict(monkeypatch) -> None:
     await notebook_url.delete_notebook_urls("notebook:1")
 
     assert calls[0][0].startswith("DELETE notebook_url WHERE notebook")
+
+
+@pytest.mark.asyncio
+async def test_linking_a_link_source_records_it(monkeypatch) -> None:
+    recorded: list[tuple[str, list]] = []
+
+    async def fake_record(notebook_id: str, entries: list, *, known: Any = None) -> None:
+        recorded.append((notebook_id, list(entries)))
+
+    monkeypatch.setattr(
+        "open_notebook.domain.notebook.record_notebook_urls", fake_record
+    )
+    monkeypatch.setattr(Notebook, "get", AsyncMock(return_value=object()))
+    monkeypatch.setattr(Source, "relate", AsyncMock(return_value="reference:1"))
+    source = Source(
+        id="source:1",
+        title="t",
+        asset=Asset(url="https://a.example/x"),
+        owner="user:1",
+    )
+
+    await source.add_to_notebook("notebook:1")
+
+    assert recorded == [
+        ("notebook:1", [("https://a.example/x", "imported", "source:1")])
+    ]
+
+
+@pytest.mark.asyncio
+async def test_notebook_delete_drops_its_url_cache(monkeypatch) -> None:
+    deleted: list[str] = []
+
+    async def fake_delete(notebook_id: str) -> None:
+        deleted.append(notebook_id)
+
+    monkeypatch.setattr(
+        "open_notebook.domain.notebook.delete_notebook_urls", fake_delete
+    )
+    monkeypatch.setattr(Notebook, "get_notes", AsyncMock(return_value=[]))
+    monkeypatch.setattr(Notebook, "get_chat_sessions", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        "open_notebook.domain.notebook.repo_query", AsyncMock(return_value=[])
+    )
+    monkeypatch.setattr(ObjectModel, "delete", AsyncMock(return_value=True))
+
+    await Notebook(id="notebook:1", name="n", description="d").delete()
+
+    assert deleted == ["notebook:1"]
