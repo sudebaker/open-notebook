@@ -20,6 +20,7 @@ from surreal_commands import CommandOutput, command
 from api.routers.sources import find_duplicate_sources, normalize_source_url
 from commands.base import OpenNotebookCommandInput
 from open_notebook.config import MCP_ORCHESTRATOR_KEY, MCP_ORCHESTRATOR_URL
+from open_notebook.database.repository import ensure_record_id
 from open_notebook.domain.notebook import (
     Asset,
     Notebook,
@@ -363,7 +364,10 @@ async def research_import_command(
             logger.info("Embed job submitted for source {}: {}", source.id, job_id)
 
         candidate.selected = True
-        candidate.source_id = str(source.id)
+        # The DB column is option<record<source>>; assigning a string skips the
+        # model's field validator (validate_assignment is off) and SurrealDB
+        # rejects the update, so convert explicitly.
+        candidate.source_id = ensure_record_id(source.id)
         candidate.already_imported = True
         await candidate.save()
         created += 1

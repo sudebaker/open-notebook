@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 import pytest
+from surrealdb import RecordID
 
 from commands import research_commands
 from commands.research_commands import (
@@ -436,7 +437,10 @@ async def test_import_creates_a_source_and_links_the_candidate(backend):
     assert source.vectorize_called is True
     candidate = RecordingCandidate.existing_rows["research_candidate:1"]
     assert candidate.selected is True
-    assert candidate.source_id == "source:1"
+    # SurrealDB's source_id column is option<record<source>>: a bare string
+    # makes the update fail, so the command must hand it a RecordID.
+    assert isinstance(candidate.source_id, RecordID)
+    assert (candidate.source_id.table_name, candidate.source_id.id) == ("source", "1")
     assert candidate.already_imported is True
 
 
