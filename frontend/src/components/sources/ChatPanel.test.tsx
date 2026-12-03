@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ChatPanel } from './ChatPanel'
+import type { SourceChatMessage } from '@/lib/types/api'
 
 // useTranslation is mocked globally in setup.ts (t returns the key string)
 
@@ -76,7 +77,7 @@ describe('ChatPanel composer', () => {
     const textarea = getTextarea()
     fireEvent.change(textarea, { target: { value: '  hello world  ' } })
 
-    const sendButton = screen.getByRole('button')
+    const sendButton = screen.getByRole('button', { name: 'chat.send' })
     fireEvent.click(sendButton)
 
     expect(onSendMessage).toHaveBeenCalledTimes(1)
@@ -99,7 +100,7 @@ describe('ChatPanel composer', () => {
 
     const textarea = getTextarea()
     fireEvent.change(textarea, { target: { value: 'hello world' } })
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(screen.getByRole('button', { name: 'chat.send' }))
 
     expect(textarea.value).toBe('')
     await waitFor(() => expect(textarea.value).toBe('hello world'))
@@ -121,7 +122,7 @@ describe('ChatPanel composer', () => {
 
     const textarea = getTextarea()
     fireEvent.change(textarea, { target: { value: 'first message' } })
-    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(screen.getByRole('button', { name: 'chat.send' }))
     fireEvent.change(textarea, { target: { value: 'typed while pending' } })
     await act(async () => finishSend(false))
 
@@ -216,5 +217,57 @@ describe('ChatPanel sessions button', () => {
 
     rerender(<ChatPanel {...props} isStreaming={true} />)
     expect(sessionsButton).toBeDisabled()
+  })
+})
+
+
+describe('ChatPanel readability', () => {
+  beforeEach(() => {
+    window.HTMLElement.prototype.scrollIntoView = vi.fn()
+  })
+
+  it('renders answers in a readable column with scrollable code', () => {
+    const message = {
+      id: 'm1',
+      type: 'ai',
+      content: '```bash\n' + 'oc get pods '.repeat(40) + '\n```',
+    } as SourceChatMessage
+
+    render(
+      <ChatPanel
+        messages={[message]}
+        isStreaming={false}
+        contextIndicators={null}
+        onSendMessage={vi.fn()}
+      />
+    )
+
+    const column = document.querySelector('[data-testid="chat-message-column"]')
+    expect(column).toHaveClass('max-w-[72ch]')
+
+    const code = document.querySelector('[data-testid="chat-code-block"]')
+    expect(code?.className).toContain('overflow-x-auto')
+  })
+
+  it('shows the compact context chip in the composer', () => {
+    render(
+      <ChatPanel
+        messages={[]}
+        isStreaming={false}
+        contextIndicators={null}
+        onSendMessage={vi.fn()}
+        notebookContextStats={{
+          sourcesInsights: 0,
+          sourcesFull: 9,
+          notesCount: 2,
+          tokenCount: 5000,
+          charCount: 19500,
+        }}
+      />
+    )
+
+    const chip = screen.getByTestId('chat-context-chip')
+    expect(chip).toHaveTextContent('9')
+    expect(chip).toHaveTextContent('2')
   })
 })
