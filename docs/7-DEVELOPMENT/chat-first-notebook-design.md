@@ -1,7 +1,7 @@
 # Chat-first notebook workspace — design
 
 - **Date**: 2026-12-03
-- **Status**: Proposed
+- **Status**: Approved (2026-12-03)
 - **Scope**: Frontend only (`frontend/`). No API, data-model or chat-logic changes.
 - **Skills applied**: `frontend-design` (visual direction) and `refactoring-ui` (hierarchy, spacing, readability).
 
@@ -69,7 +69,7 @@ A was chosen because it prioritises the chat without removing the panels.
 │ Investigación sobre Red Hat OpenShift…                         │
 │ Creado hace 1 h · Actualizado hace 1 h                         │
 ├────────────────────────────────────────────────────────────────┤
-│ [Fuentes 9] [Notas 3]                    Contexto · 9 · 5.0K   │
+│ [Fuentes 9] [Notas 3]                                          │
 │ ┌────────────────────────────────────────────────────────────┐ │
 │ │ Chat con cuaderno                              Sesiones     │ │
 │ │                                                            │ │
@@ -78,7 +78,7 @@ A was chosen because it prioritises the chat without removing the panels.
 │ │                                    [ user message ]        │ │
 │ │                                                            │ │
 │ │ ┌────────────────────────────────────────────────────────┐ │ │
-│ │ │ Modelo ▾   Pregunta…                          Ctrl+↵ ↑ │ │ │
+│ │ │ Modelo ▾ · Contexto 9 · 5.0K     Pregunta…      Ctrl+↵ ↑ │ │ │
 │ │ └────────────────────────────────────────────────────────┘ │ │
 │ └────────────────────────────────────────────────────────────┘ │
 │  ┌───────────────┐                                             │
@@ -89,9 +89,10 @@ A was chosen because it prioritises the chat without removing the panels.
 
 - The workspace is a single column: a 48 px control row above the chat, then the chat
   card filling the remaining height (`min-h-0` at every flex level).
-- **Control row**: `Fuentes` and `Notas` toggle buttons with counts, left; a compact
-  context chip on the right. Toggles are `aria-expanded`/`aria-controls`, show an
-  active state, and open at most one panel at a time.
+- **Control row**: `Fuentes` and `Notas` toggle buttons with counts, left. The
+  context chip lives in the composer footer (where the data is available), not in
+  this row. Toggles are `aria-expanded`/`aria-controls`, show an active state, and
+  open at most one panel at a time.
 - **Panels** are drawers over the chat: Sources from the left, Notes from the right,
   380 px (max `90vw`), `shadow-xl`, backdrop `bg-black/30`. The chat never reflows.
   Close via `×`, backdrop or Escape. Use an accessible dialog (Radix `Dialog` or a
