@@ -499,6 +499,7 @@ export const zhCN = {
     maxFilesAllowed: "每批最多允许 {{count}} 个文件",
   },
   chat: {
+    tokens: "{{value}} token",
     sessions: "会话",
     sessionTitlePlaceholder: "在此输入标题...",
     noSessions: "暂无会话",

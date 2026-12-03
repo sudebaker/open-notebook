@@ -32,13 +32,6 @@ vi.mock('@/lib/hooks/use-notes', () => ({
   useDeleteNote: () => ({ isPending: false, mutateAsync: vi.fn() }),
 }))
 
-vi.mock('@/lib/stores/notebook-columns-store', () => ({
-  useNotebookColumnsStore: () => ({
-    notesCollapsed: false,
-    toggleNotes: vi.fn(),
-  }),
-}))
-
 const notebookId = 'notebook:123'
 const existingNote: NoteResponse = {
   id: 'note:456',
@@ -63,6 +56,13 @@ function renderNotes(notes: NoteResponse[]) {
 describe('NotesColumn', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('renders without a collapse control', () => {
+    renderNotes([existingNote])
+    expect(
+      screen.queryByRole('button', { name: /Collapse/ })
+    ).not.toBeInTheDocument()
   })
 
   it('opens, closes, and reopens the editor in create mode with loaded notes', () => {

@@ -555,7 +555,7 @@ app.include_router(
     integrations.router,
     prefix="/api",
     tags=["integrations"],
-    dependencies=_admin_required,
+    dependencies=_auth_required,
 )
 
 

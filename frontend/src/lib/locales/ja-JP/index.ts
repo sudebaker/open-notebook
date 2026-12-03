@@ -499,6 +499,7 @@ export const jaJP = {
     maxFilesAllowed: "一括処理は最大{{count}}件までです",
   },
   chat: {
+    tokens: "{{value}}トークン",
     sessions: "セッション",
     sessionTitlePlaceholder: "タイトルを入力...",
     noSessions: "チャットセッションがまだありません",

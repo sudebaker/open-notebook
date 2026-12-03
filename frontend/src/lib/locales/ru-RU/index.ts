@@ -499,6 +499,7 @@ export const ruRU = {
     maxFilesAllowed: "Максимальное количество файлов в пакете: {{count}}",
   },
   chat: {
+    tokens: "Токенов: {{value}}",
     sessions: "Сессии",
     sessionTitlePlaceholder: "Введите название...",
     noSessions: "Пока нет сессий чата",

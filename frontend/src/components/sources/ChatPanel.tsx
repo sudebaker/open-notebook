@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useCallback, useState, useRef, useEffect, useId } from 'react'
+import { memo, useCallback, useState, useRef, useEffect, useId, ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -15,7 +15,6 @@ import {
   BaseChatSession
 } from '@/lib/types/api'
 import { ModelSelector } from './ModelSelector'
-import { ContextIndicator } from '@/components/common/ContextIndicator'
 import { SessionManager } from '@/components/sources/SessionManager'
 import { MessageActions } from '@/components/sources/MessageActions'
 import { convertReferencesToCompactMarkdown, createCompactReferenceLinkComponent } from '@/lib/utils/source-references'
@@ -23,6 +22,7 @@ import { useModalManager } from '@/lib/hooks/use-modal-manager'
 import { toast } from 'sonner'
 import { useTranslation } from '@/lib/hooks/use-translation'
 import { useModelDefaults } from '@/lib/hooks/use-models'
+import { cn } from '@/lib/utils'
 
 interface NotebookContextStats {
   sourcesInsights: number
@@ -55,6 +55,10 @@ interface ChatPanelProps {
   notebookContextStats?: NotebookContextStats
   // Notebook ID for saving notes
   notebookId?: string
+  // Workspace controls (panel toggles) rendered in the chat header
+  headerActions?: ReactNode
+  // Notebook chat: model/context live in the header instead of the composer
+  headerControls?: boolean
 }
 
 export function ChatPanel({
@@ -74,7 +78,9 @@ export function ChatPanel({
   title,
   contextType = 'source',
   notebookContextStats,
-  notebookId
+  notebookId,
+  headerActions,
+  headerControls = false
 }: ChatPanelProps) {
   const { t } = useTranslation()
   const [sessionManagerOpen, setSessionManagerOpen] = useState(false)
@@ -105,14 +111,30 @@ export function ChatPanel({
 
   return (
     <>
-    <Card className="flex flex-col h-full flex-1 overflow-hidden">
-      <CardHeader className="pb-3 flex-shrink-0">
-        <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">
-            <span aria-hidden className="h-3.5 w-[3px] rounded-full bg-teal" />
-            {title || (contextType === 'source' ? t('chat.chatWith', { name: t('navigation.sources') }) : t('chat.chatWith', { name: t('common.notebook') }))}
-          </CardTitle>
-          {onSelectSession && onCreateSession && onDeleteSession && (
+    <Card className="flex flex-col h-full flex-1 gap-0 overflow-hidden py-0">
+      <CardHeader className="px-4 py-2 flex-shrink-0">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <span aria-hidden className="h-3.5 w-[3px] rounded-full bg-teal" />
+              {title || (contextType === 'source' ? t('chat.chatWith', { name: t('navigation.sources') }) : t('chat.chatWith', { name: t('common.notebook') }))}
+            </CardTitle>
+            {headerActions}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {headerControls && onModelChange && (
+              <div role="group" aria-label={t('chat.model')} className="min-w-0">
+                <ModelSelector
+                  currentModel={modelOverride}
+                  onModelChange={onModelChange}
+                  disabled={isStreaming}
+                />
+              </div>
+            )}
+            {headerControls && notebookContextStats && (
+              <ContextChip stats={notebookContextStats} />
+            )}
+            {onSelectSession && onCreateSession && onDeleteSession && (
             <Dialog open={sessionManagerOpen} onOpenChange={setSessionManagerOpen}>
               <Button
                 variant="ghost"
@@ -142,11 +164,15 @@ export function ChatPanel({
               </DialogContent>
             </Dialog>
           )}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="flex-1 flex flex-col min-h-0 p-0">
-        <ScrollArea className="flex-1 min-h-0 px-4" ref={scrollAreaRef}>
-          <div className="space-y-4 py-4">
+        <ScrollArea type="always" className="flex-1 min-h-0 px-4" ref={scrollAreaRef}>
+          <div
+            data-testid="chat-message-column"
+            className="mx-auto w-full max-w-[72ch] space-y-4 py-4"
+          >
             {messages.length === 0 ? (
               <div className="text-center text-muted-foreground py-8">
                 <Bot className="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -207,23 +233,14 @@ export function ChatPanel({
           </div>
         )}
 
-        {/* Notebook Context Indicator */}
-        {notebookContextStats && (
-          <ContextIndicator
-            sourcesInsights={notebookContextStats.sourcesInsights}
-            sourcesFull={notebookContextStats.sourcesFull}
-            notesCount={notebookContextStats.notesCount}
-            tokenCount={notebookContextStats.tokenCount}
-            charCount={notebookContextStats.charCount}
-          />
-        )}
-
         {/* Input Area */}
         <ChatComposer
           onSendMessage={onSendMessage}
           isStreaming={isStreaming}
           modelOverride={modelOverride}
           onModelChange={onModelChange}
+          contextStats={notebookContextStats}
+          showModelControls={!headerControls}
         />
       </CardContent>
     </Card>
@@ -239,13 +256,69 @@ interface ChatComposerProps {
   isStreaming: boolean
   modelOverride?: string
   onModelChange?: (model?: string) => void
+  contextStats?: NotebookContextStats
+  showModelControls?: boolean
+}
+
+function formatCount(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`
+  return String(value)
+}
+
+function ContextChip({ stats }: { stats: NotebookContextStats }) {
+  const { t } = useTranslation()
+  const sources = stats.sourcesFull + stats.sourcesInsights
+  if (sources === 0 && stats.notesCount === 0) return null
+
+  const label = [
+    sources > 0 ? t('chat.sourcesCount', { count: sources }) : null,
+    stats.notesCount > 0
+      ? `${stats.notesCount} ${t('common.notes')}`
+      : null,
+    stats.tokenCount
+      ? t('chat.tokens', { value: formatCount(stats.tokenCount) })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  return (
+    <div
+      data-testid="chat-context-chip"
+      role="group"
+      className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
+      aria-label={label}
+      title={stats.charCount ? `${stats.charCount} chars` : undefined}
+    >
+      {sources > 0 && (
+        <span className="flex items-center gap-1">
+          <FileText className="h-3 w-3" />
+          {sources}
+        </span>
+      )}
+      {stats.notesCount > 0 && (
+        <span className="flex items-center gap-1">
+          <StickyNote className="h-3 w-3" />
+          {stats.notesCount}
+        </span>
+      )}
+      {stats.tokenCount ? (
+        <span className="truncate">
+          {t('chat.tokens', { value: formatCount(stats.tokenCount) })}
+        </span>
+      ) : null}
+    </div>
+  )
 }
 
 function ChatComposer({
   onSendMessage,
   isStreaming,
   modelOverride,
-  onModelChange
+  onModelChange,
+  contextStats,
+  showModelControls = true
 }: ChatComposerProps) {
   const { t } = useTranslation()
   const chatInputId = useId()
@@ -285,49 +358,58 @@ function ChatComposer({
   const keyHint = isMac ? '⌘+Enter' : 'Ctrl+Enter'
 
   return (
-    <div className="flex-shrink-0 p-4 space-y-3 border-t">
-      {/* Model selector */}
-      {onModelChange && (
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">{t('chat.model')}</span>
-          <ModelSelector
-            currentModel={modelOverride}
-            onModelChange={onModelChange}
-            disabled={isStreaming}
-          />
-        </div>
-      )}
+    <div className="shrink-0 border-t px-4 py-1.5">
+      <div className="mx-auto w-full max-w-[72ch] space-y-1">
+        {noChatModel && (
+          <p className="text-xs text-muted-foreground" role="status">{t('chat.noChatModel')}</p>
+        )}
 
-      {noChatModel && (
-        <p className="text-xs text-muted-foreground" role="status">{t('chat.noChatModel')}</p>
-      )}
-
-      <div className="flex gap-2 items-end min-w-0">
-        <Textarea
-          id={chatInputId}
-          name="chat-message"
-          autoComplete="off"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={`${t('chat.sendPlaceholder')} (${t('chat.pressToSend', { key: keyHint })})`}
-          disabled={isStreaming}
-          className="flex-1 min-h-[40px] max-h-[100px] resize-none py-2 px-3 min-w-0"
-          rows={1}
-        />
-        <Button
-          onClick={handleSend}
-          disabled={!input.trim() || isStreaming || noChatModel}
-          size="icon"
-          className="h-[40px] w-[40px] flex-shrink-0"
-          aria-label={t('chat.send')}
-        >
-          {isStreaming ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Send className="h-4 w-4" />
+        <div className="rounded-lg border bg-card p-1 focus-within:ring-2 focus-within:ring-ring">
+          <div className="flex items-end gap-2">
+            <Textarea
+              id={chatInputId}
+              name="chat-message"
+              autoComplete="off"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={`${t('chat.sendPlaceholder')} (${t('chat.pressToSend', { key: keyHint })})`}
+              disabled={isStreaming}
+              className="min-h-[36px] max-h-[120px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-1.5 shadow-none focus-visible:ring-0"
+              rows={1}
+            />
+            <Button
+              onClick={handleSend}
+              disabled={!input.trim() || isStreaming || noChatModel}
+              size="icon"
+              className="h-9 w-9 shrink-0"
+              aria-label={t('chat.send')}
+            >
+              {isStreaming ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+            </Button>
+          </div>
+          {showModelControls && (
+            <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+              {onModelChange && (
+                <div role="group" aria-label={t('chat.model')} className="min-w-0">
+                  <ModelSelector
+                    currentModel={modelOverride}
+                    onModelChange={onModelChange}
+                    disabled={isStreaming}
+                  />
+                </div>
+              )}
+              {contextStats && <ContextChip stats={contextStats} />}
+              <span className="ml-auto hidden shrink-0 text-[11px] text-muted-foreground sm:inline">
+                {keyHint}
+              </span>
+            </div>
           )}
-        </Button>
+        </div>
       </div>
     </div>
   )
@@ -348,9 +430,10 @@ const ChatMessage = memo(function ChatMessage({
 }: ChatMessageProps) {
   return (
     <div
-      className={`flex gap-3 ${
+      className={cn(
+        'flex w-full min-w-0 gap-3',
         message.type === 'human' ? 'justify-end' : 'justify-start'
-      }`}
+      )}
     >
       {message.type === 'ai' && (
         <div className="flex-shrink-0">
@@ -359,23 +442,26 @@ const ChatMessage = memo(function ChatMessage({
           </div>
         </div>
       )}
-      <div className="flex flex-col gap-2 max-w-[80%] min-w-0">
-        <div
-          className={`rounded-lg px-4 py-2 border ${
-            message.type === 'human'
-              ? 'bg-muted'
-              : 'bg-card'
-          }`}
-        >
-          {message.type === 'ai' ? (
+      <div
+        className={cn(
+          'flex min-w-0 flex-col gap-2',
+          message.type === 'human' ? 'max-w-[80%]' : 'min-w-0 flex-1'
+        )}
+      >
+        {message.type === 'ai' ? (
+          <div className="min-w-0 max-w-full">
             <AIMessageContent
               content={message.content}
               onReferenceClick={onReferenceClick}
             />
-          ) : (
-            <p className="text-sm break-all">{message.content}</p>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="max-w-full rounded-lg border bg-muted px-4 py-2">
+            <p className="text-sm break-words [overflow-wrap:anywhere]">
+              {message.content}
+            </p>
+          </div>
+        )}
         {message.type === 'ai' && (
           <MessageActions
             content={message.content}

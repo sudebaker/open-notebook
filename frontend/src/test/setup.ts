@@ -27,6 +27,14 @@ Object.defineProperty(window, 'matchMedia', {
   })),
 })
 
+// Radix ScrollArea observes its viewport; jsdom does not provide it.
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+
 // Mock @/lib/hooks/use-translation with standard t() function
 vi.mock('../lib/hooks/use-translation', () => {
   return {

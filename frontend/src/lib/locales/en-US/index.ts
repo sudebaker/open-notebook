@@ -497,6 +497,7 @@ export const enUS = {
     maxFilesAllowed: "Maximum {{count}} files allowed per batch",
   },
   chat: {
+    tokens: "{{value}} tokens",
     sessions: "Sessions",
     sessionTitlePlaceholder: "Type a title here...",
     noSessions: "No chat sessions yet",

@@ -502,6 +502,7 @@ export const deDE = {
     maxFilesAllowed: "Maximal {{count}} Dateien pro Sammelimport erlaubt",
   },
   chat: {
+    tokens: "{{value}} Tokens",
     sessions: "Sitzungen",
     sessionTitlePlaceholder: "Titel hier eingeben...",
     noSessions: "Noch keine Chat-Sitzungen",
