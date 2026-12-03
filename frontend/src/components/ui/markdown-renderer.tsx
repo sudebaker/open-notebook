@@ -66,7 +66,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ children, compo
   const isDark = getEffectiveTheme() === 'dark'
 
   return (
-    <div className="prose prose-sm prose-neutral dark:prose-invert max-w-full min-w-0 break-words prose-headings:font-semibold prose-a:text-primary prose-a:break-all prose-code:before:content-none prose-code:after:content-none prose-pre:p-0 prose-pre:bg-transparent prose-p:mb-4 prose-p:leading-7 prose-li:mb-2">
+    <div className="prose prose-sm prose-neutral dark:prose-invert max-w-full min-w-0 break-words text-[15px] prose-headings:font-semibold prose-a:text-primary prose-a:break-all prose-code:before:content-none prose-code:after:content-none prose-pre:p-0 prose-pre:bg-transparent prose-p:mb-4 prose-p:leading-7 prose-li:mb-2">
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkCjkFriendly, remarkMath]}
           rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}
@@ -103,7 +103,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ children, compo
                     language={match ? match[1] : 'text'}
                     style={isDark ? darkTheme : lightTheme}
                     PreTag="div"
-                    className="text-sm border border-border max-w-full"
+                    className="text-[13px] border border-border max-w-full"
                   >
                     {String(children)}
                   </SyntaxHighlighter>

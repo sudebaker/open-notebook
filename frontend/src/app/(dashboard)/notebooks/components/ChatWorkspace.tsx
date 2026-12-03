@@ -45,8 +45,11 @@ export function ChatWorkspace({
         size="sm"
         className="gap-2"
         onClick={() => togglePanel('sources')}
+        aria-haspopup="dialog"
         aria-expanded={activePanel === 'sources'}
-        aria-controls="notebook-sources-panel"
+        aria-controls={
+          activePanel === 'sources' ? 'notebook-sources-panel' : undefined
+        }
       >
         <FileText className="h-4 w-4" />
         {t('navigation.sources')}
@@ -57,8 +60,11 @@ export function ChatWorkspace({
         size="sm"
         className="gap-2"
         onClick={() => togglePanel('notes')}
+        aria-haspopup="dialog"
         aria-expanded={activePanel === 'notes'}
-        aria-controls="notebook-notes-panel"
+        aria-controls={
+          activePanel === 'notes' ? 'notebook-notes-panel' : undefined
+        }
       >
         <StickyNote className="h-4 w-4" />
         {t('common.notes')}
@@ -85,7 +91,7 @@ export function ChatWorkspace({
       <WorkspacePanel
         id="notebook-notes-panel"
         open={activePanel === 'notes'}
-        side="right"
+        side="left"
         title={t('common.notes')}
         count={notesCount}
         onClose={() => setActivePanel(null)}

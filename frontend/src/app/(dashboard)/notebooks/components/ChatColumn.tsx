@@ -17,9 +17,10 @@ interface ChatColumnProps {
   sources: SourceListResponse[]
   sourcesLoading: boolean
   headerActions?: ReactNode
+  headerControls?: boolean
 }
 
-export function ChatColumn({ notebookId, contextSelections, sources, sourcesLoading, headerActions }: ChatColumnProps) {
+export function ChatColumn({ notebookId, contextSelections, sources, sourcesLoading, headerActions, headerControls }: ChatColumnProps) {
   const { t } = useTranslation()
 
   // Fetch notes for this notebook
@@ -112,6 +113,7 @@ export function ChatColumn({ notebookId, contextSelections, sources, sourcesLoad
       notebookContextStats={contextStats}
       notebookId={notebookId}
       headerActions={headerActions}
+      headerControls={headerControls}
     />
   )
 }

@@ -35,12 +35,8 @@ describe('ChatWorkspace', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('sources-panel')
     expect(sourcesToggle).toHaveAttribute('aria-expanded', 'true')
 
-    // The drawer is modal (focus trap + backdrop), so the toolbar is behind
-    // the overlay; close it before opening the other panel.
-    fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(sourcesToggle).toHaveAttribute('aria-expanded', 'false')
-
+    // The drawer is non-modal, so the header toggles stay usable and switching
+    // panels is one click.
     fireEvent.click(screen.getByRole('button', { name: /common.notes/ }))
 
     expect(screen.getByRole('dialog')).toHaveTextContent('notes-panel')

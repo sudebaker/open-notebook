@@ -15,6 +15,7 @@ const modelDefaults = vi.hoisted(() => ({
 
 vi.mock('@/lib/hooks/use-models', () => ({
   useModelDefaults: () => ({ data: modelDefaults.current }),
+  useModels: () => ({ data: [], isLoading: false }),
 }))
 
 // Keep the message-content deps light for this composer-focused test.
@@ -247,6 +248,30 @@ describe('ChatPanel readability', () => {
 
     const code = document.querySelector('[data-testid="chat-code-block"]')
     expect(code?.className).toContain('overflow-x-auto')
+  })
+
+
+  it('moves model and context into the header when headerControls is enabled', () => {
+    render(
+      <ChatPanel
+        messages={[]}
+        isStreaming={false}
+        contextIndicators={null}
+        onSendMessage={vi.fn()}
+        onModelChange={vi.fn()}
+        headerControls
+        notebookContextStats={{
+          sourcesInsights: 0,
+          sourcesFull: 9,
+          notesCount: 2,
+          tokenCount: 5000,
+          charCount: 19500,
+        }}
+      />
+    )
+
+    const chip = screen.getByTestId('chat-context-chip')
+    expect(chip.closest('[data-slot="card-header"]')).not.toBeNull()
   })
 
   it('shows the compact context chip in the composer', () => {

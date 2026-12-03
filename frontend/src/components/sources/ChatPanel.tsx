@@ -22,7 +22,6 @@ import { useModalManager } from '@/lib/hooks/use-modal-manager'
 import { toast } from 'sonner'
 import { useTranslation } from '@/lib/hooks/use-translation'
 import { useModelDefaults } from '@/lib/hooks/use-models'
-import { useIsDesktop } from '@/lib/hooks/use-media-query'
 import { cn } from '@/lib/utils'
 
 interface NotebookContextStats {
@@ -58,6 +57,8 @@ interface ChatPanelProps {
   notebookId?: string
   // Workspace controls (panel toggles) rendered in the chat header
   headerActions?: ReactNode
+  // Notebook chat: model/context live in the header instead of the composer
+  headerControls?: boolean
 }
 
 export function ChatPanel({
@@ -78,10 +79,10 @@ export function ChatPanel({
   contextType = 'source',
   notebookContextStats,
   notebookId,
-  headerActions
+  headerActions,
+  headerControls = false
 }: ChatPanelProps) {
   const { t } = useTranslation()
-  const isDesktop = useIsDesktop()
   const [sessionManagerOpen, setSessionManagerOpen] = useState(false)
   const scrollAreaRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -121,7 +122,7 @@ export function ChatPanel({
             {headerActions}
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {isDesktop && onModelChange && (
+            {headerControls && onModelChange && (
               <div role="group" aria-label={t('chat.model')} className="min-w-0">
                 <ModelSelector
                   currentModel={modelOverride}
@@ -130,7 +131,7 @@ export function ChatPanel({
                 />
               </div>
             )}
-            {isDesktop && notebookContextStats && (
+            {headerControls && notebookContextStats && (
               <ContextChip stats={notebookContextStats} />
             )}
             {onSelectSession && onCreateSession && onDeleteSession && (
@@ -239,7 +240,7 @@ export function ChatPanel({
           modelOverride={modelOverride}
           onModelChange={onModelChange}
           contextStats={notebookContextStats}
-          showModelControls={!isDesktop}
+          showModelControls={!headerControls}
         />
       </CardContent>
     </Card>
@@ -285,6 +286,7 @@ function ContextChip({ stats }: { stats: NotebookContextStats }) {
   return (
     <div
       data-testid="chat-context-chip"
+      role="group"
       className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
       aria-label={label}
       title={stats.charCount ? `${stats.charCount} chars` : undefined}
@@ -362,7 +364,7 @@ function ChatComposer({
           <p className="text-xs text-muted-foreground" role="status">{t('chat.noChatModel')}</p>
         )}
 
-        <div className="rounded-lg border bg-card p-1">
+        <div className="rounded-lg border bg-card p-1 focus-within:ring-2 focus-within:ring-ring">
           <div className="flex items-end gap-2">
             <Textarea
               id={chatInputId}

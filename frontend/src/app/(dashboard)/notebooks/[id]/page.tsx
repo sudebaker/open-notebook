@@ -226,8 +226,8 @@ export default function NotebookPage() {
 
           {isDesktop && (
             <ChatWorkspace
-              sourcesCount={sources?.length ?? 0}
-              notesCount={notes?.length ?? 0}
+              sourcesCount={notebook.source_count ?? sources?.length ?? 0}
+              notesCount={notebook.note_count ?? notes?.length ?? 0}
               chat={(controls) => (
                 <ChatColumn
                   notebookId={notebookId}
@@ -235,6 +235,7 @@ export default function NotebookPage() {
                   sources={sources}
                   sourcesLoading={sourcesLoading}
                   headerActions={controls}
+                  headerControls
                 />
               )}
               sourcesPanel={

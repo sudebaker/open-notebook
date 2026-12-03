@@ -44,6 +44,7 @@ export function WorkspacePanel({
 
   return (
     <Dialog
+      modal={false}
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose()
@@ -52,6 +53,7 @@ export function WorkspacePanel({
       <DialogContent
         id={id}
         showCloseButton={false}
+        showOverlay={false}
         className={cn(
           'flex h-dvh max-h-dvh w-[380px] max-w-[90vw] flex-col gap-0 overflow-x-hidden overflow-y-hidden rounded-none border-y-0 p-0',
           side === 'left'

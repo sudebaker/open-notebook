@@ -9,9 +9,10 @@ where it comes from.
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 
+from api.auth import require_admin
 from api.credentials_service import require_encryption_key
 from api.models import (
     McpConnectionTestResult,
@@ -25,6 +26,7 @@ from open_notebook.domain.integrations import (
     get_mcp_orchestrator_status,
     save_mcp_orchestrator_key,
 )
+from open_notebook.domain.user import User
 from open_notebook.exceptions import InvalidInputError, OpenNotebookError
 from open_notebook.mcp_client import McpClient
 from open_notebook.utils.url_validation import validate_url
@@ -58,6 +60,7 @@ async def get_mcp_integration() -> McpIntegrationStatus:
 @router.put("/integrations/mcp", response_model=McpIntegrationStatus)
 async def update_mcp_integration(
     payload: McpIntegrationUpdate,
+    user: User = Depends(require_admin),
 ) -> McpIntegrationStatus:
     """Save the orchestrator URL and/or key.
 
@@ -101,7 +104,9 @@ async def update_mcp_integration(
 
 
 @router.post("/integrations/mcp/test", response_model=McpConnectionTestResult)
-async def test_mcp_integration() -> McpConnectionTestResult:
+async def test_mcp_integration(
+    user: User = Depends(require_admin),
+) -> McpConnectionTestResult:
     """Run the MCP initialize handshake against the effective configuration."""
     url, key = await get_mcp_orchestrator_config()
     if not url or not key:

@@ -201,6 +201,9 @@ The first build proved the direction but the vertical budget was still too small
   capped at 18 px.
 - The chat selects the newest session **with messages** on load, so an empty
   session left by a failed send does not hide the conversation.
+- Both drawers open from the left and are non-modal, so the composer/send and the
+  header toggles stay usable while a panel is open; the chat card width never
+  changes.
 
 ## Out of scope
 

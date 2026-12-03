@@ -76,7 +76,7 @@ export function useNotebookChat({ notebookId, sources, notes, contextSelections 
   // Auto-select most recent session when sessions are loaded
   useEffect(() => {
     if (sessions.length > 0 && !currentSessionId) {
-      // Sessions are sorted by created date desc from API. A failed send
+      // Sessions are sorted by updated date desc from API. A failed send
       // leaves an empty session behind; prefer the newest one with messages so
       // a reload shows the conversation instead of an empty chat.
       const mostRecentSession =

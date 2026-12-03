@@ -205,4 +205,38 @@ describe('useNotebookChat', () => {
     expect(sent).toBe(true)
     expect(result.current.messages.map(m => m.content)).toEqual(['hello', 'hi there'])
   })
+
+  it('selects the newest session that has messages, skipping an empty newest', async () => {
+    const emptyNewest = {
+      ...session,
+      id: 'chat_session:empty',
+      updated: '2026-02-01T00:00:00',
+      message_count: 0,
+    }
+    const olderWithMessages = {
+      ...session,
+      id: 'chat_session:older',
+      updated: '2026-01-01T00:00:00',
+      message_count: 3,
+    }
+    vi.mocked(chatApi.listSessions).mockResolvedValue([emptyNewest, olderWithMessages])
+    vi.mocked(chatApi.getSession).mockResolvedValue({ ...olderWithMessages, messages: [] })
+
+    const { result } = renderHook(() => useNotebookChat(params), { wrapper })
+
+    await waitFor(() =>
+      expect(result.current.currentSessionId).toBe(olderWithMessages.id)
+    )
+  })
+
+  it('falls back to the newest session when every session is empty', async () => {
+    const newest = { ...session, id: 'chat_session:newest', message_count: 0 }
+    const older = { ...session, id: 'chat_session:oldest', message_count: 0 }
+    vi.mocked(chatApi.listSessions).mockResolvedValue([newest, older])
+    vi.mocked(chatApi.getSession).mockResolvedValue({ ...newest, messages: [] })
+
+    const { result } = renderHook(() => useNotebookChat(params), { wrapper })
+
+    await waitFor(() => expect(result.current.currentSessionId).toBe(newest.id))
+  })
 })

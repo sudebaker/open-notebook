@@ -431,3 +431,35 @@ class TestWorkerClient:
 
         with pytest.raises(ConfigurationError):
             await research_commands._build_mcp_client()
+
+
+class TestIntegrationAuthorization:
+    def test_member_can_read_the_status(self, client, auth_as, member_user):
+        auth_as(member_user)
+        status = {
+            "url": None,
+            "url_source": "none",
+            "effective_url": "",
+            "key_configured": False,
+            "key_source": "none",
+            "ready": False,
+        }
+        with patch(
+            "api.routers.integrations.get_mcp_orchestrator_status",
+            new=AsyncMock(return_value=status),
+        ):
+            response = client.get("/api/integrations/mcp")
+
+        assert response.status_code == 200
+        assert response.json()["ready"] is False
+
+    def test_member_cannot_update_or_test(self, client, auth_as, member_user):
+        auth_as(member_user)
+
+        assert (
+            client.put(
+                "/api/integrations/mcp", json={"url": "http://example.test"}
+            ).status_code
+            == 403
+        )
+        assert client.post("/api/integrations/mcp/test").status_code == 403
