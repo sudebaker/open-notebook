@@ -63,6 +63,7 @@ Defined by the migrations in `open_notebook/database/migrations/` (read them for
 | `source_embedding` | One chunk of a source: `source`, `order`, `content`, `embedding` |
 | `source_insight` | Transformation output for a source: `source`, `insight_type`, `content`, `embedding` |
 | `note` | Title, content, `note_type`, `embedding` |
+| `notebook_url` | Per-notebook seen-URL cache: `url`, outcome (`fetched`/`empty`/`failed`/`imported`), optional `source` (migration 34) |
 | `chat_session` | Session metadata only; messages live in the SQLite checkpoint, keyed by session id |
 | `transformation` | Prompt-based transformations: `name`, `title`, `prompt`, `apply_default`, optional `model_id` |
 | `model` | A configured model: `provider`, `name`, `type`, optional `credential` link |
@@ -70,7 +71,7 @@ Defined by the migrations in `open_notebook/database/migrations/` (read them for
 | `episode_profile`, `speaker_profile`, `episode` | Podcast configuration and generated episodes ([podcasts.md](podcasts.md)) |
 | `open_notebook:*` records | Singletons: `default_models`, `default_prompts`, `content_settings` (plus legacy `provider_configs`, kept only for migration) |
 
-User-authored content carries an optional `owner` (`option<record<user>>`): `notebook`, `source`, `note`, `source_insight`, `chat_session`, `research_candidate` and podcast `episode` (migration 32). Existing rows are claimed by the first admin during first-run setup, not by the migration. Global, admin-managed records (models, credentials, transformations, episode/speaker profiles, settings) stay ownerless. Accounts and sessions are migration 31; a `setup_guard:first_admin` record makes the first-admin creation a one-time, database-wide transaction even under concurrent setup.
+User-authored content carries an optional `owner` (`option<record<user>>`): `notebook`, `source`, `note`, `source_insight`, `chat_session`, `research_candidate` and podcast `episode` (migration 32). Existing rows are claimed by the first admin during first-run setup, not by the migration. Global, admin-managed records (models, credentials, transformations, episode/speaker profiles, settings) stay ownerless. The per-notebook `notebook_url` cache is scoped by its `notebook` link rather than an `owner` column (migration 34). Accounts and sessions are migration 31; a `setup_guard:first_admin` record makes the first-admin creation a one-time, database-wide transaction even under concurrent setup.
 
 Relationships are graph edges, not foreign keys:
 
