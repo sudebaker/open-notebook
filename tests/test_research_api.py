@@ -86,6 +86,15 @@ class TestSubmitSearch:
         assert args[2]["notebook_id"] == "notebook:1"
         assert args[2]["count"] == 5
 
+    def test_defaults_count_to_the_tool_maximum(self, client, submitted):
+        response = client.post(
+            "/api/research/search",
+            json={"query": "rag pipelines", "notebook_id": "notebook:1"},
+        )
+
+        assert response.status_code == 201
+        assert submitted.await_args.args[2]["count"] == 20
+
     def test_validates_the_body(self, client, submitted):
         blank_query = client.post(
             "/api/research/search", json={"query": "", "notebook_id": "notebook:1"}

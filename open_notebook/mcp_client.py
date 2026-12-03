@@ -83,8 +83,9 @@ class FetchedText:
 
 MCP_PROTOCOL_VERSION = "2025-06-18"
 
-#: searxng_search default answer size (matches the tool schema).
-DEFAULT_SEARCH_COUNT = 10
+#: Product default: ask for the tool maximum so per-page failures and duplicate
+#: URLs still leave a useful pool. The tool's own default answer size is 10.
+DEFAULT_SEARCH_COUNT = 20
 #: Hard cap on count, matching the tool schema maximum (spec §7 bounds).
 MAX_SEARCH_COUNT = 20
 #: Client-side cap on the text kept per scraped page. browser_scraper receives

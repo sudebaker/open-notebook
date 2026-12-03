@@ -96,7 +96,7 @@ There is **no `structuredContent`** and no JSON payload in v0.1.0 — every tool
 One module that owns all MCP traffic, so future tools (rss_reader, etc.) reuse it:
 
 - `McpClient(connect)` — holds `base_url`, `auth_key`; lazily performs `initialize` and keeps the `Mcp-Session-Id`; re-initializes on a lost session (400/404).
-- `async def search(query, *, count=10, language=None) -> list[CandidateDraft]` — wraps `searxng_search` and parses Markdown into `(title, url, snippet)`.
+- `async def search(query, *, count=20, language=None) -> list[CandidateDraft]` — wraps `searxng_search` and parses Markdown into `(title, url, snippet)`.
 - `async def fetch_text(url, *, max_chars=...) -> FetchedText` — `web_scraper` first, fall back to `browser_scraper`; parses the fence into `(title, text)`.
 - Timeouts on every call; raises typed `ExternalServiceError` on transport/auth/HTTP failure and a domain error on parse failure, so the command's retry policy can decide.
 
@@ -112,7 +112,7 @@ Request body:
 {
   "query": "string (required)",
   "notebook_id": "string (required)",
-  "count": 10,
+  "count": 20,
   "language": "en-US",
   "time_range": null
 }

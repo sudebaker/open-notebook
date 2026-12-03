@@ -246,7 +246,7 @@ async def test_transport_contract_replays_session_and_auth():
     assert fake.payloads[2]["params"]["name"] == "searxng_search"
     assert fake.payloads[2]["params"]["arguments"] == {
         "query": "rag pipelines",
-        "count": 10,
+        "count": 20,
     }
     for request in fake.requests:
         assert request.url == "http://mcp.example:8080/mcp"
@@ -303,7 +303,7 @@ async def test_search_parses_markdown_hits():
     fake_tool_calls = [p for p in fake.payloads if p["method"] == "tools/call"]
     assert fake_tool_calls[0]["params"]["arguments"] == {
         "query": "langchain agents",
-        "count": 10,
+        "count": 20,
     }
     assert candidates == [
         CandidateDraft(

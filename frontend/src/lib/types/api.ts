@@ -321,7 +321,7 @@ export interface ResearchCandidate {
 export interface ResearchSearchRequest {
   query: string
   notebook_id: string
-  /** Maximum number of search results (backend/tool cap is 20, default 10). */
+  /** Maximum number of search results (backend/tool cap is 20, default 20). */
   count?: number
   /** Search locale, e.g. es-ES. */
   language?: string | null

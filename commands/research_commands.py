@@ -49,7 +49,7 @@ FETCH_CONCURRENCY = 3
 class ResearchSearchInput(OpenNotebookCommandInput):
     query: str
     notebook_id: str
-    count: int = 10
+    count: int = 20
     language: Optional[str] = None
     time_range: Optional[str] = None
 

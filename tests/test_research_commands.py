@@ -52,7 +52,7 @@ class FakeMcpClient:
         self,
         query: str,
         *,
-        count: int = 10,
+        count: int = 20,
         language: Optional[str] = None,
         time_range: Optional[str] = None,
     ) -> List[CandidateDraft]:
