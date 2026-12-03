@@ -66,6 +66,18 @@ class ContentSettings(RecordModel):
             "or Docling's default prompt."
         ),
     )
+    # Integrations: the web-research MCP orchestrator (mcp-orchestrator). Unset
+    # (None) leaves the MCP_ORCHESTRATOR_URL worker variable in effect. The
+    # orchestrator key is deliberately not stored here: settings are
+    # unencrypted, so it lives as an encrypted credential (provider
+    # "mcp_orchestrator").
+    mcp_orchestrator_url: Optional[str] = Field(
+        None,
+        description=(
+            "Base URL of the web-research MCP orchestrator. Unset uses "
+            "MCP_ORCHESTRATOR_URL."
+        ),
+    )
     youtube_preferred_languages: Optional[List[str]] = Field(
         ["en", "pt", "es", "de", "nl", "en-GB", "fr", "hi", "ja", "zh-CN", "zh-TW"],
         description="Preferred languages for YouTube transcripts",

@@ -38,6 +38,7 @@ async def get_settings():
             docling_vision_url=settings.docling_vision_url,
             docling_vision_model=settings.docling_vision_model,
             docling_vision_prompt=settings.docling_vision_prompt,
+            mcp_orchestrator_url=settings.mcp_orchestrator_url,
             youtube_preferred_languages=settings.youtube_preferred_languages,
         )
     except HTTPException:
@@ -68,9 +69,23 @@ async def update_settings(
                 except ValueError as e:
                     raise InvalidInputError(str(e)) from e
 
+        orchestrator_url: Optional[str] = None
+        if settings_update.mcp_orchestrator_url is not None:
+            orchestrator_url = _blank_to_none(settings_update.mcp_orchestrator_url)
+            if orchestrator_url:
+                # Private/LAN addresses are allowed on purpose (self-hosted
+                # orchestrators live there); only dangerous addresses are
+                # rejected, like every other user-supplied URL.
+                try:
+                    await validate_url(orchestrator_url, "mcp_orchestrator")
+                except ValueError as e:
+                    raise InvalidInputError(str(e)) from e
+
         settings: ContentSettings = await ContentSettings.get_instance()  # type: ignore[assignment]
 
         # Update only provided fields
+        if settings_update.mcp_orchestrator_url is not None:
+            settings.mcp_orchestrator_url = orchestrator_url
         if settings_update.default_content_processing_engine_doc is not None:
             # Cast to proper literal type
             from typing import Literal, cast
@@ -133,6 +148,7 @@ async def update_settings(
             docling_vision_url=settings.docling_vision_url,
             docling_vision_model=settings.docling_vision_model,
             docling_vision_prompt=settings.docling_vision_prompt,
+            mcp_orchestrator_url=settings.mcp_orchestrator_url,
             youtube_preferred_languages=settings.youtube_preferred_languages,
         )
     except HTTPException:

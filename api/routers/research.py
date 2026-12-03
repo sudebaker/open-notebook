@@ -22,6 +22,7 @@ from api.models import (
     ResearchSearchRequest,
 )
 from api.ownership import assert_job_access, get_owned_or_404
+from open_notebook.domain.integrations import get_mcp_orchestrator_config
 from open_notebook.domain.notebook import Notebook
 from open_notebook.domain.research import ResearchCandidate, fetch_status
 from open_notebook.domain.user import User
@@ -43,6 +44,18 @@ async def start_research_search(
     # The notebook is resolved by the worker and candidates are stamped from
     # it: a foreign or missing notebook is the same 404 and no job is queued.
     await get_owned_or_404(Notebook, payload.notebook_id, current_user)
+
+    url, key = await get_mcp_orchestrator_config()
+    if not url or not key:
+        # Fail before queueing: a job without an orchestrator only dies in the
+        # background, where the user cannot see or fix it.
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "The web research MCP orchestrator is not configured. Set its "
+                "URL and key in Settings → Integrations."
+            ),
+        )
 
     command_args = payload.model_dump()
     # The owner always comes from the session, never from the request body.

@@ -159,6 +159,22 @@ class McpClient:
         self._client: httpx.AsyncClient | None = None
         self._session_lock = asyncio.Lock()
         self._request_id = 0
+        # Filled by the initialize handshake; read by test_connection().
+        self._server_info: dict[str, Any] = {}
+        self._protocol_version: str = ""
+
+    async def test_connection(self) -> dict[str, Any]:
+        """Open a session and report the orchestrator's identity.
+
+        Used by Settings → Integrations → Test connection: it exercises the same
+        initialize handshake as a real search, so it catches a wrong base URL, a
+        wrong key (HTTP 401) and a non-MCP endpoint (no session id).
+        """
+        await self._ensure_session()
+        return {
+            **self._server_info,
+            "protocol_version": self._protocol_version,
+        }
 
     async def search(
         self,
@@ -278,6 +294,9 @@ class McpClient:
         body = _jsonrpc_response(response, request_id)
         if "error" in body:
             raise ExternalServiceError(f"MCP initialize failed: {_error_message(body)}")
+        result = body.get("result") or {}
+        self._server_info = dict(result.get("serverInfo") or {})
+        self._protocol_version = str(result.get("protocolVersion") or "")
         session_id = response.headers.get(_SESSION_HEADER, "")
         if not session_id:
             raise ExternalServiceError(

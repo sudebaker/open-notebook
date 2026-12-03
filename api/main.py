@@ -42,6 +42,7 @@ from api.routers import (
     embedding_rebuild,
     episode_profiles,
     insights,
+    integrations,
     languages,
     models,
     notebooks,
@@ -549,6 +550,12 @@ app.include_router(
 )
 app.include_router(
     languages.router, prefix="/api", tags=["languages"], dependencies=_auth_required
+)
+app.include_router(
+    integrations.router,
+    prefix="/api",
+    tags=["integrations"],
+    dependencies=_admin_required,
 )
 
 

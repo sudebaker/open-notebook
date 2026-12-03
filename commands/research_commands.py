@@ -19,8 +19,8 @@ from surreal_commands import CommandOutput, command
 
 from api.routers.sources import find_duplicate_sources, normalize_source_url
 from commands.base import OpenNotebookCommandInput
-from open_notebook.config import MCP_ORCHESTRATOR_KEY, MCP_ORCHESTRATOR_URL
 from open_notebook.database.repository import ensure_record_id
+from open_notebook.domain.integrations import get_mcp_orchestrator_config
 from open_notebook.domain.notebook import (
     Asset,
     Notebook,
@@ -77,9 +77,20 @@ class ResearchImportOutput(CommandOutput):
     failed: int = 0
 
 
-def _build_mcp_client() -> McpClient:
-    """Single construction point from configuration; tests patch this factory."""
-    return McpClient(MCP_ORCHESTRATOR_URL, MCP_ORCHESTRATOR_KEY)
+async def _build_mcp_client() -> McpClient:
+    """Single construction point from configuration; tests patch this factory.
+
+    The configuration is resolved per job (Settings → Integrations first, then
+    the MCP_ORCHESTRATOR_* environment), so a change applies to the next job
+    without restarting the worker.
+    """
+    url, key = await get_mcp_orchestrator_config()
+    if not url or not key:
+        raise ConfigurationError(
+            "MCP orchestrator is not configured. Set it in Settings → "
+            "Integrations or with MCP_ORCHESTRATOR_URL / MCP_ORCHESTRATOR_KEY."
+        )
+    return McpClient(url, key)
 
 
 @command(
@@ -131,7 +142,7 @@ async def research_search_command(
     if str(notebook.owner or "") != str(input_data.user_id):
         raise NotFoundError("Notebook not found")
 
-    client = _build_mcp_client()
+    client = await _build_mcp_client()
     try:
         hits = await client.search(
             query,
