@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { NoteResponse } from '@/lib/types/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -23,8 +23,6 @@ import type { NoteContextMode } from '../[id]/page'
 import type { NoteContextDefault } from '@/lib/utils/source-context'
 import { useDeleteNote } from '@/lib/hooks/use-notes'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
-import { CollapsibleColumn, createCollapseButton } from '@/components/notebooks/CollapsibleColumn'
-import { useNotebookColumnsStore } from '@/lib/stores/notebook-columns-store'
 import { useTranslation } from '@/lib/hooks/use-translation'
 
 interface NotesColumnProps {
@@ -52,13 +50,7 @@ export function NotesColumn({
 
   const deleteNote = useDeleteNote()
 
-  // Collapsible column state
-  const { notesCollapsed, toggleNotes } = useNotebookColumnsStore()
   const notesLabel = t('common.notes')
-  const collapseButton = useMemo(
-    () => createCollapseButton(toggleNotes, notesLabel),
-    [toggleNotes, notesLabel]
-  )
 
   const handleDeleteClick = (noteId: string) => {
     setNoteToDelete(noteId)
@@ -84,13 +76,7 @@ export function NotesColumn({
 
   return (
     <>
-      <CollapsibleColumn
-        isCollapsed={notesCollapsed}
-        onToggle={toggleNotes}
-        collapsedIcon={StickyNote}
-        collapsedLabel={notesLabel}
-      >
-        <Card className="h-full flex flex-col flex-1 overflow-hidden">
+      <Card className="h-full min-h-0 flex flex-col overflow-hidden">
           <CardHeader className="pb-3 flex-shrink-0">
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">
@@ -120,7 +106,6 @@ export function NotesColumn({
                   <Plus className="h-4 w-4 mr-2" />
                   {t('common.writeNote')}
                 </Button>
-                {collapseButton}
               </div>
             </div>
           </CardHeader>
@@ -219,7 +204,6 @@ export function NotesColumn({
             )}
           </CardContent>
         </Card>
-      </CollapsibleColumn>
 
       <NoteEditorDialog
         open={editorOpen}
