@@ -158,4 +158,5 @@ async def get_research_candidates(
         query=result.get("query"),
         status=status,
         candidates=candidates,
+        skipped_count=result.get("skipped_count", 0),
     )

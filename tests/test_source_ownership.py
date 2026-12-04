@@ -182,6 +182,53 @@ def test_create_source_sync_path_sets_owner(client, default_user):
     assert str(saved[0].owner) == default_user.id
 
 
+def test_create_source_sync_path_keeps_the_link_asset_before_linking(
+    client, default_user
+):
+    saved = []
+    linked = []
+
+    async def fake_save(self):
+        saved.append(self)
+        self.id = "source:1"
+
+    async def fake_get(source_id):
+        return saved[0]
+
+    async def fake_link(self, notebook_id):
+        linked.append((notebook_id, self.asset.url if self.asset else None))
+
+    result = MagicMock()
+    result.is_success.return_value = True
+
+    with (
+        patch(
+            "api.routers.sources._build_content_state",
+            AsyncMock(return_value={"url": "https://a.example/x"}),
+        ),
+        patch(
+            "api.routers.sources.get_owned_or_404",
+            AsyncMock(return_value=object()),
+        ),
+        patch.object(Source, "save", fake_save),
+        patch.object(Source, "get", fake_get),
+        patch.object(Source, "get_embedded_chunks", AsyncMock(return_value=0)),
+        patch.object(Source, "add_to_notebook", fake_link),
+        patch("api.routers.sources.execute_command_sync", return_value=result),
+    ):
+        response = client.post(
+            "/api/sources",
+            data={
+                "type": "link",
+                "url": "https://a.example/x",
+                "notebooks": '["notebook:1"]',
+            },
+        )
+
+    assert response.status_code == 200
+    assert linked == [("notebook:1", "https://a.example/x")]
+
+
 def test_create_source_in_a_foreign_notebook_returns_404(client):
     with patch(
         "api.routers.sources.get_owned_or_404",

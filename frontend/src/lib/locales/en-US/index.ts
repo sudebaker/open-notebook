@@ -1113,6 +1113,7 @@ export const enUS = {
     noResults: "No results found",
     noResultsDesc: "No web results for this query. Try rephrasing or widening the search.",
     resultsCount: "Results: {{count}}",
+    skippedCount: "Already seen in this notebook: {{count}}",
     selectAll: "Select importable",
     notImportable: "Not importable",
     selectedCount: "Selected: {{count}}",

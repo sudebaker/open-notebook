@@ -301,6 +301,10 @@ class TestNotebookDomain:
                 new=AsyncMock(return_value=[]),
             ),
             patch(
+                "open_notebook.domain.notebook.delete_notebook_urls",
+                new=AsyncMock(return_value=None),
+            ),
+            patch(
                 "open_notebook.domain.base.repo_delete",
                 new=AsyncMock(return_value=True),
             ),

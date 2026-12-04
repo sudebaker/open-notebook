@@ -17,7 +17,7 @@ from typing import List, Optional, Tuple
 from loguru import logger
 from surreal_commands import CommandOutput, command
 
-from api.routers.sources import find_duplicate_sources, normalize_source_url
+from api.routers.sources import find_duplicate_sources
 from commands.base import OpenNotebookCommandInput
 from open_notebook.database.repository import ensure_record_id
 from open_notebook.domain.integrations import get_mcp_orchestrator_config
@@ -26,6 +26,13 @@ from open_notebook.domain.notebook import (
     Notebook,
     Source,
     fallback_source_title,
+)
+from open_notebook.domain.notebook_url import (
+    EMPTY,
+    FAILED,
+    FETCHED,
+    load_notebook_urls,
+    record_notebook_urls,
 )
 from open_notebook.domain.research import ResearchCandidate, domain_of
 from open_notebook.exceptions import (
@@ -39,6 +46,7 @@ from open_notebook.mcp_client import (
     McpClient,
     McpToolError,
 )
+from open_notebook.utils.url_normalization import normalize_source_url
 from open_notebook.utils.url_validation import validate_url
 
 #: Cap on the scrape fan-out so one search cannot hammer the orchestrator
@@ -49,7 +57,7 @@ FETCH_CONCURRENCY = 3
 class ResearchSearchInput(OpenNotebookCommandInput):
     query: str
     notebook_id: str
-    count: int = 10
+    count: int = 20
     language: Optional[str] = None
     time_range: Optional[str] = None
 
@@ -63,6 +71,7 @@ class ResearchSearchOutput(CommandOutput):
     candidate_ids: List[str] = []
     candidate_count: int = 0
     failed_count: int = 0
+    skipped_count: int = 0
 
 
 class ResearchImportInput(OpenNotebookCommandInput):
@@ -151,16 +160,21 @@ async def research_search_command(
             time_range=input_data.time_range,
         )
         persisted = await _persist_candidates(
-            query, hits, client, owner_id=input_data.user_id
+            query,
+            hits,
+            client,
+            owner_id=input_data.user_id,
+            notebook_id=input_data.notebook_id,
         )
     finally:
         await client.aclose()
 
     logger.info(
-        "Research search completed: {} hits, {} fetched, {} failed",
+        "Research search completed: {} hits, {} fetched, {} failed, {} already seen",
         len(hits),
         persisted.candidate_count - persisted.failed_count,
         persisted.failed_count,
+        persisted.skipped_count,
     )
     return persisted
 
@@ -170,23 +184,33 @@ async def _persist_candidates(
     hits: List[CandidateDraft],
     client: McpClient,
     owner_id: Optional[str] = None,
+    notebook_id: Optional[str] = None,
 ) -> ResearchSearchOutput:
-    """Fetch every unique hit (capped concurrency) and persist the candidates.
+    """Fetch every new unique hit (capped concurrency) and persist the candidates.
 
-    Every candidate belongs to ``owner_id`` (the job's user), and the
-    duplicate lookup is scoped to that same account so one user's existing
-    source never marks another user's candidate as imported.
+    URLs the notebook already saw are skipped without a scrape and reported in
+    ``skipped_count``. Every attempted page updates the notebook cache with its
+    outcome, except transport-level failures: those are an orchestrator outage,
+    and caching them would make the job retry find everything "seen".
     """
     session_id = str(uuid.uuid4())
 
+    known = await load_notebook_urls(notebook_id) if notebook_id else {}
+
     # Within-session dedupe by normalized URL: trivially different spellings
     # of the same link produce a single candidate. Cross-job duplicates are
-    # handled at import time (spec §5 / acceptance #3).
+    # handled by the notebook cache above and at import time (spec §5 /
+    # acceptance #3).
     unique_by_url: dict[str, CandidateDraft] = {}
+    skipped_keys: set[str] = set()
     for hit in hits:
         if not hit.url:
             continue  # defensive: a draft without a URL cannot be fetched
         key = normalize_source_url(hit.url)
+        if key in known:
+            logger.debug("URL already seen by this notebook, skipping: {}", hit.url)
+            skipped_keys.add(key)
+            continue
         if key in unique_by_url:
             logger.debug("Duplicate URL within session, skipping: {}", hit.url)
             continue
@@ -197,38 +221,40 @@ async def _persist_candidates(
 
     async def fetch_one(
         hit: CandidateDraft,
-    ) -> Tuple[CandidateDraft, Optional[FetchedText]]:
+    ) -> Tuple[CandidateDraft, Optional[FetchedText], bool]:
+        """Return the hit, its fetched text and whether the outcome is cacheable."""
         async with semaphore:
             try:
-                return hit, await client.fetch_text(hit.url)
+                return hit, await client.fetch_text(hit.url), True
             except McpToolError as exc:
                 # The tool ran and could not load that page: per-candidate
-                # failure, not a server outage.
+                # failure, not a server outage. The page was seen, so cache it.
                 logger.warning("Page fetch failed for {}: {}", hit.url, exc)
-                return hit, None
+                return hit, None, True
             except ExternalServiceError as exc:
                 # Transport-level: remember it — a total outage escalates below.
                 logger.warning("Fetch transport failure for {}: {}", hit.url, exc)
                 transport_failures.append(exc)
-                return hit, None
+                return hit, None, False
             except Exception as exc:  # unexpected; never lose the candidate
                 logger.warning("Unexpected fetch failure for {}: {}", hit.url, exc)
-                return hit, None
+                return hit, None, False
 
     fetched_pairs = await asyncio.gather(
         *(fetch_one(hit) for hit in unique_by_url.values())
     )
 
-    got_text = any(text for _, text in fetched_pairs if text is not None)
+    got_text = any(text for _, text, _ in fetched_pairs if text is not None)
     if not got_text and transport_failures:
         # Every page (possibly zero pages) failed at the transport level: the
         # orchestrator itself is broken/down. Propagate so the command retry
         # policy kicks in (spec §5: never a job stuck queued or quietly empty).
+        # No cache write happens before this: a retry must re-fetch.
         raise transport_failures[0]
 
     candidate_ids: List[str] = []
     failed_count = 0
-    for hit, fetched in fetched_pairs:
+    for hit, fetched, _ in fetched_pairs:
         full_text = fetched.text if fetched is not None else None
         if full_text is None:
             failed_count += 1
@@ -258,6 +284,24 @@ async def _persist_candidates(
         await candidate.save()
         candidate_ids.append(str(candidate.id))
 
+    # Cache only after every candidate was persisted: if this job fails before
+    # that (a save error, a worker restart, a cancellation), the retry must find
+    # the URLs unseen and scrape them again rather than silently returning
+    # nothing because the cache already claimed them.
+    if notebook_id:
+        cache_entries: List[Tuple[str, str, Optional[str]]] = []
+        for hit, fetched, cacheable in fetched_pairs:
+            if not cacheable:
+                continue
+            if fetched is None:
+                cache_entries.append((hit.url, FAILED, None))
+            elif fetched.text.strip():
+                cache_entries.append((hit.url, FETCHED, None))
+            else:
+                cache_entries.append((hit.url, EMPTY, None))
+        if cache_entries:
+            await record_notebook_urls(notebook_id, cache_entries, known=known)
+
     return ResearchSearchOutput(
         success=True,
         query=query,
@@ -265,6 +309,7 @@ async def _persist_candidates(
         candidate_ids=candidate_ids,
         candidate_count=len(candidate_ids),
         failed_count=failed_count,
+        skipped_count=len(skipped_keys),
     )
 
 
@@ -378,7 +423,7 @@ async def research_import_command(
         # The DB column is option<record<source>>; assigning a string skips the
         # model's field validator (validate_assignment is off) and SurrealDB
         # rejects the update, so convert explicitly.
-        candidate.source_id = ensure_record_id(source.id)
+        candidate.source_id = ensure_record_id(str(source.id))
         candidate.already_imported = True
         await candidate.save()
         created += 1

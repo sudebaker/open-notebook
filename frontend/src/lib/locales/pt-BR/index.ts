@@ -1113,6 +1113,7 @@ export const ptBR = {
     noResults: "Nenhum resultado",
     noResultsDesc: "Sem resultados na web para esta consulta. Tente reformulá-la ou ampliar a busca.",
     resultsCount: "Resultados: {{count}}",
+    skippedCount: "Já vistos neste caderno: {{count}}",
     selectAll: "Selecionar importáveis",
     notImportable: "Não importável",
     selectedCount: "Selecionados: {{count}}",

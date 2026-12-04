@@ -1113,6 +1113,7 @@ export const trTR = {
     noResults: "Sonuç bulunamadı",
     noResultsDesc: "Bu sorgu için web sonucu yok. Sorguyu yeniden düzenlemeyi veya aramayı genişletmeyi deneyin.",
     resultsCount: "Sonuçlar: {{count}}",
+    skippedCount: "Bu not defterinde zaten görüldü: {{count}}",
     selectAll: "İçe aktarılabilirleri seç",
     notImportable: "İçe aktarılamaz",
     selectedCount: "Seçili: {{count}}",

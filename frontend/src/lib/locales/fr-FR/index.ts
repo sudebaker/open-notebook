@@ -1113,6 +1113,7 @@ export const frFR = {
     noResults: "Aucun résultat",
     noResultsDesc: "Aucun résultat web pour cette requête. Essayez de la reformuler ou d'élargir la recherche.",
     resultsCount: "Résultats : {{count}}",
+    skippedCount: "Déjà vus dans ce carnet : {{count}}",
     selectAll: "Sélectionner les importables",
     notImportable: "Non importable",
     selectedCount: "Sélectionnés : {{count}}",

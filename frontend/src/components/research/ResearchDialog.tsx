@@ -78,6 +78,12 @@ export function ResearchDialog({ open, onOpenChange, notebookId }: ResearchDialo
             disabled={research.isPolling || notConfigured}
           />
 
+          {research.skippedCount > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {t('research.skippedCount', { count: research.skippedCount })}
+            </p>
+          )}
+
           {research.isPolling && (
             <div className="flex items-center justify-center gap-3 rounded-md border p-6 text-sm text-muted-foreground">
               <LoaderIcon className="h-4 w-4 animate-spin" aria-hidden />
@@ -91,7 +97,7 @@ export function ResearchDialog({ open, onOpenChange, notebookId }: ResearchDialo
             </p>
           )}
 
-          {hasNoResults && (
+          {hasNoResults && research.skippedCount === 0 && (
             <div className="rounded-md border p-6 text-center">
               <p className="text-sm font-medium">{t('research.noResults')}</p>
               <p className="mt-1 text-xs text-muted-foreground">{t('research.noResultsDesc')}</p>

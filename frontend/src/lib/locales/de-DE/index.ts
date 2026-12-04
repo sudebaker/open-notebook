@@ -1116,6 +1116,7 @@ export const deDE = {
     noResults: "Keine Ergebnisse",
     noResultsDesc: "Keine Webergebnisse für diese Anfrage. Versuche, sie umzuformulieren oder die Suche zu erweitern.",
     resultsCount: "Ergebnisse: {{count}}",
+    skippedCount: "In diesem Notizbuch bereits gesehen: {{count}}",
     selectAll: "Importierbare auswählen",
     notImportable: "Nicht importierbar",
     selectedCount: "Ausgewählt: {{count}}",

@@ -86,6 +86,15 @@ class TestSubmitSearch:
         assert args[2]["notebook_id"] == "notebook:1"
         assert args[2]["count"] == 5
 
+    def test_defaults_count_to_the_tool_maximum(self, client, submitted):
+        response = client.post(
+            "/api/research/search",
+            json={"query": "rag pipelines", "notebook_id": "notebook:1"},
+        )
+
+        assert response.status_code == 201
+        assert submitted.await_args.args[2]["count"] == 20
+
     def test_validates_the_body(self, client, submitted):
         blank_query = client.post(
             "/api/research/search", json={"query": "", "notebook_id": "notebook:1"}
@@ -194,6 +203,23 @@ class TestCandidatesPoll:
         assert imported["domain"] == "docs.example.com"
         assert imported["title"] == "Example Page"
 
+    def test_reports_how_many_hits_were_already_seen(self, client, monkeypatch):
+        monkeypatch.setattr(
+            "api.command_service.CommandService.get_command_status",
+            self._status_for(
+                "completed",
+                {"query": "q", "candidate_ids": [], "skipped_count": 3},
+            ),
+        )
+        monkeypatch.setattr(
+            ResearchCandidate, "get_by_ids", staticmethod(AsyncMock(return_value=[]))
+        )
+
+        response = client.get("/api/research/candidates/command:job-1")
+
+        assert response.status_code == 200
+        assert response.json()["skipped_count"] == 3
+
     def test_polls_a_running_job_with_no_candidates_yet(self, client, monkeypatch):
         monkeypatch.setattr(
             "api.command_service.CommandService.get_command_status",
@@ -203,7 +229,12 @@ class TestCandidatesPoll:
         response = client.get("/api/research/candidates/command:job-1")
 
         assert response.status_code == 200
-        assert response.json() == {"query": None, "status": "running", "candidates": []}
+        assert response.json() == {
+            "query": None,
+            "status": "running",
+            "candidates": [],
+            "skipped_count": 0,
+        }
 
     @pytest.mark.parametrize(
         ("enum_status", "expected"),

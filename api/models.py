@@ -1001,7 +1001,7 @@ class ResearchSearchRequest(BaseModel):
     query: str = Field(..., min_length=1, description="The web search query")
     notebook_id: str = Field(..., description="Notebook the candidates belong to")
     count: int = Field(
-        10, ge=1, le=20, description="Maximum number of search results (tool cap is 20)"
+        20, ge=1, le=20, description="Maximum number of search results (tool cap is 20)"
     )
     language: Optional[str] = Field(None, description="Search locale, e.g. es-ES")
     time_range: Optional[str] = Field(None, description="SearXNG time filter")
@@ -1038,3 +1038,4 @@ class ResearchCandidatesResponse(BaseModel):
     query: Optional[str] = None
     status: str
     candidates: List[ResearchCandidateResponse] = Field(default_factory=list)
+    skipped_count: int = 0

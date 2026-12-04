@@ -184,6 +184,8 @@ export function useResearch(notebookId: string, options: UseResearchOptions = {}
     jobId,
     /** Candidates of the search job once it has finished. */
     candidates: data?.candidates ?? [],
+    /** Hits the notebook had already seen, skipped without a scrape. */
+    skippedCount: data?.skipped_count ?? 0,
     /** Command status of the polled search job, or null before one exists. */
     jobStatus: data?.status ?? null,
     /** True from submit until the job reaches a terminal status (or errors out). */

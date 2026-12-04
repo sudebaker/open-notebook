@@ -96,7 +96,7 @@ There is **no `structuredContent`** and no JSON payload in v0.1.0 — every tool
 One module that owns all MCP traffic, so future tools (rss_reader, etc.) reuse it:
 
 - `McpClient(connect)` — holds `base_url`, `auth_key`; lazily performs `initialize` and keeps the `Mcp-Session-Id`; re-initializes on a lost session (400/404).
-- `async def search(query, *, count=10, language=None) -> list[CandidateDraft]` — wraps `searxng_search` and parses Markdown into `(title, url, snippet)`.
+- `async def search(query, *, count=20, language=None) -> list[CandidateDraft]` — wraps `searxng_search` and parses Markdown into `(title, url, snippet)`.
 - `async def fetch_text(url, *, max_chars=...) -> FetchedText` — `web_scraper` first, fall back to `browser_scraper`; parses the fence into `(title, text)`.
 - Timeouts on every call; raises typed `ExternalServiceError` on transport/auth/HTTP failure and a domain error on parse failure, so the command's retry policy can decide.
 
@@ -112,7 +112,7 @@ Request body:
 {
   "query": "string (required)",
   "notebook_id": "string (required)",
-  "count": 10,
+  "count": 20,
   "language": "en-US",
   "time_range": null
 }
@@ -164,15 +164,16 @@ Response `202`:
       "already_imported": false,
       "fetch_status": "ok"
     }
-  ]
+  ],
+  "skipped_count": 0
 }
 ```
 
-`already_imported` is computed by reusing the existing `normalize_source_url` / `find_duplicate_sources` logic (issue #257) against the notebook; `fetch_status` is `ok | empty | failed` (see §7).
+`already_imported` is computed by reusing the existing `normalize_source_url` / `find_duplicate_sources` logic (issue #257) against the notebook; `fetch_status` is `ok | empty | failed` (see §7). `skipped_count` is the number of hits this notebook had already seen and that were not scraped again (see §4.6).
 
-### 4.4 Data model (new table)
+### 4.4 Data model (new tables)
 
-One new SCHEMAFULL table, added via a migration (`N.surrealql` + `N_down.surrealql`) and registered in `AsyncMigrationManager` (migrations are hand-listed, not discovered):
+Two new SCHEMAFULL tables, added via a migration (`N.surrealql` + `N_down.surrealql`) and registered in `AsyncMigrationManager` (migrations are hand-listed, not discovered):
 
 `research_candidate` — a durable record per web hit, so search and import are two separate jobs that don't re-scrape:
 
@@ -191,22 +192,47 @@ One new SCHEMAFULL table, added via a migration (`N.surrealql` + `N_down.surreal
 
 A domain model `ResearchCandidate(ObjectModel)` and `api/models.py` request/response schemas follow the standard pattern.
 
+`notebook_url` — the per-notebook seen-URL cache described in §4.6 (migration 34): `notebook`, `url`, `status`, optional `source`, timestamps. No `owner`: access follows its notebook.
+
 ### 4.5 Background commands (worker, `surreal-commands`)
 
 Two commands registered in `commands/research_commands.py` and imported from `commands/__init__.py` (the worker loads `--import-modules commands`).
 
-`research_search` — input `{query, notebook_id, count, language, time_range}`. Flow: `McpClient.search()` → for each hit, `McpClient.fetch_text()` (cap concurrency, e.g. 3 at a time) → upsert a `research_candidate` per hit (dedupe by normalized URL; mark duplicates of already-imported sources) → return `{candidate_ids, candidate_count, failed_count}`. Retry policy: `max_attempts` small (2–3), `stop_on=[ValueError, ConfigurationError]`; MCP-down/network failures raise so they retry.
+`research_search` — input `{query, notebook_id, count(20), language, time_range}`. Flow: load the notebook's seen-URL cache (§4.6) → `McpClient.search()` → skip hits whose normalized URL is known (count them) → for each new hit, `McpClient.fetch_text()` (cap concurrency, e.g. 3 at a time) → record each attempt in the cache (fetched/empty/failed; never a transport failure) → upsert a `research_candidate` per new hit (dedupe by normalized URL; mark duplicates of already-imported sources) → return `{candidate_ids, candidate_count, failed_count, skipped_count}`. Retry policy: `max_attempts` small (2–3), `stop_on=[ValueError, ConfigurationError]`; MCP-down/network failures raise so they retry.
 
-`research_import` — input `{notebook_id, candidate_ids, embed}`. Flow: for each selected candidate, build a `Source(title=title, asset=Asset(url=url), full_text=full_text)`, `save()`, `add_to_notebook(notebook_id)`, and if `embed`, `source.vectorize()` (which submits `embed_source`). Skips a candidate whose `full_text` is empty (marks it `failed` rather than creating an empty source). Returns `{created: N, failed: N}`. This deliberately **does not** run `process_source` — the text is already extracted by the MCP, so no content-core re-fetch.
+`research_import` — input `{notebook_id, candidate_ids, embed}`. Flow: for each selected candidate, build a `Source(title=title, asset=Asset(url=url), full_text=full_text)`, `save()`, `add_to_notebook(notebook_id)`, and if `embed`, `source.vectorize()` (which submits `embed_source`). Skips a candidate whose `full_text` is empty (marks it `failed` rather than creating an empty source). Returns `{created: N, failed: N}`. This deliberately **does not** run `process_source` — the text is already extracted by the MCP, so no content-core re-fetch. Linking the source also records its URL in the notebook cache as `imported` (§4.6).
 
 Command states are the same lifecycle the rest of the app uses, surfaced through `GET /api/commands/jobs/{job_id}` and (for sources) `GET /api/sources/{source_id}/status`: `queued → running → completed | failed` (plus `new`/`unknown`).
+
+### 4.6 Per-notebook URL cache
+
+`notebook_url` (migration 34) remembers every URL a notebook has seen, so repeated or similar searches skip the scrape and a permanently blocked page is not retried on every search. It is a cache, not a record of what exists: deleting the notebook deletes its rows, and unlinking a source does not remove its URL.
+
+| field | type | notes |
+|---|---|---|
+| `notebook` | `record<notebook>` | indexed; the row's lifetime owner |
+| `url` | `string` | the URL as fetched/added |
+| `status` | `string` | `fetched` \| `empty` \| `failed` \| `imported` |
+| `source` | `record<source>` \| none | set when the URL was imported/linked |
+| `created` / `updated` | datetime | standard |
+
+Rules:
+
+- A search loads the notebook's rows once and compares `normalize_source_url()` values. Known hits are not fetched and are added to `skipped_count`.
+- Every attempted page is recorded: text → `fetched`, empty text → `empty`, a tool-level failure such as HTTP 401 → `failed`.
+- A transport-level failure (orchestrator down, timeout, unexpected error) is **not** recorded: the job retries and must be able to re-fetch. If every page failed at transport level the command raises before writing anything.
+- `Source.add_to_notebook()` records any link source as `imported` (best-effort; a cache failure never blocks the link), covering research imports and manual additions.
+- Reads and writes fail open (a warning, search/import continue). `Notebook.delete()` removes the rows strictly, before deleting the record.
+- The migration backfills `imported` rows from existing `reference` edges plus `source.asset.url`, idempotently.
 
 ## 5. Error handling and edge cases
 
 | Case | Behaviour |
 |---|---|
 | No search results | `research_search` completes with `candidates: []`; UI shows an explicit "no results" state, not an error. |
-| A page fails to load (scraper error/timeout) | Candidate is kept with `excerpt` from the search snippet and `full_text=None`, `fetch_status="failed"`; the user can still see it but importing it is refused (or warned) since there is no text. |
+| A page fails to load (scraper error/HTTP error) | Candidate is kept with `excerpt` from the search snippet and `full_text=None`, `fetch_status="failed"`; the user can still see it but importing it is refused (or warned) since there is no text. The URL is cached as `failed`, so later searches skip it. |
+| URL already seen in this notebook | Not scraped again; counted in `skipped_count` and absent from the candidate list. Imported, fetched-but-not-imported and failed URLs all count as seen (the cache has no TTL and dies with the notebook). |
+| A transport failure while fetching | Not written to the cache: the job retries and must re-fetch those pages. If no page produced text, the command raises so the retry policy runs. |
 | Non-textual result (PDF/image) | v1: treated as a failed/empty fetch (`fetch_status="failed"`, no text). PDF extraction is a non-goal; flagged as future work. |
 | Duplicate domain across results | Search dedupes by normalized URL; results sharing a domain are still shown but not double-fetched. |
 | Already-imported URL | Reuse `normalize_source_url` + duplicate lookup to set `already_imported=true` and skip re-import (import command refuses, or the UI pre-disables it). |
@@ -222,6 +248,7 @@ Command states are the same lifecycle the rest of the app uses, surfaced through
 4. With the MCP unreachable (bad URL/key), `research_search` fails the job with a descriptive error and does not leave a `queued` job behind.
 5. A candidate whose page fails to load is reported with `fetch_status="failed"` and is not importable as an empty source.
 6. Every new user-visible string is localised (i18n) and the source flows reuse the existing duplicate-check and embedding pipelines unchanged.
+7. A second search for the same query in the same notebook returns only new candidates, reports the skipped count, and does not re-scrape the URLs it already saw; deleting the notebook removes its cache rows while another notebook keeps its own.
 
 ## 7. Security
 

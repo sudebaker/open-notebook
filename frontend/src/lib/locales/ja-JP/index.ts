@@ -1113,6 +1113,7 @@ export const jaJP = {
     noResults: "結果なし",
     noResultsDesc: "このクエリのWeb結果はありません。クエリを言い換えるか、検索範囲を広げてみてください。",
     resultsCount: "結果: {{count}}",
+    skippedCount: "このノートブックで既に確認済み: {{count}}",
     selectAll: "インポート可能を選択",
     notImportable: "インポート不可",
     selectedCount: "選択中: {{count}}",
