@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { Menu } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { ThemeToggle } from '@/components/common/ThemeToggle'
 import { useTranslation } from '@/lib/hooks/use-translation'
 
 import { AppSidebar } from './AppSidebar'
@@ -78,6 +79,9 @@ export function AppShell({ children }: AppShellProps) {
           <span className="font-display text-sm font-bold">
             {t('common.appName')}
           </span>
+          <div className="ml-auto">
+            <ThemeToggle iconOnly />
+          </div>
         </div>
         <SetupBanner />
         {children}
