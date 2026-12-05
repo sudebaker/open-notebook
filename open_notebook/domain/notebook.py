@@ -868,9 +868,22 @@ class Note(OwnedObjectModel):
 
 class ChatSession(OwnedObjectModel):
     table_name: ClassVar[str] = "chat_session"
-    nullable_fields: ClassVar[set[str]] = {"model_override", "owner"}
+    nullable_fields: ClassVar[set[str]] = {
+        "model_override",
+        "owner",
+        "mode",
+        "system_prompt",
+        "folder",
+    }
     title: Optional[str] = None
     model_override: Optional[str] = None
+    mode: Optional[Literal["model", "rag"]] = None
+    system_prompt: Optional[str] = None
+    folder: Optional[str] = None
+    pinned: bool = False
+    mcp_enabled: bool = False
+    mcp_tools: List[str] = Field(default_factory=list)
+    history_migrated: bool = False
 
     async def relate_to_notebook(self, notebook_id: str) -> Any:
         if not notebook_id:
