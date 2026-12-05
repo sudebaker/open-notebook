@@ -217,7 +217,9 @@ class McpClient:
             )
         return definitions
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> McpToolCallResult:
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any]
+    ) -> McpToolCallResult:
         """Call a tool by name and return its text/structured result."""
         outcome = await self._call_tool(name, arguments)
         return McpToolCallResult(
