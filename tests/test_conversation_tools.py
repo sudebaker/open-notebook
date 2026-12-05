@@ -76,8 +76,7 @@ async def test_tool_call_requires_approval_and_is_not_executed(
     )
 
     events = [
-        event
-        async for event in stream_turn(default_user, session, "scrape this")
+        event async for event in stream_turn(default_user, session, "scrape this")
     ]
 
     approval = [event for event in events if event["type"] == "tool_approval_required"]

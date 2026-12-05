@@ -5,7 +5,6 @@ models hold the relational history that the new chat/RAG runtime reads and
 writes; the source-chat checkpoint stays untouched.
 """
 
-from datetime import datetime
 from typing import Any, ClassVar, Dict, List, Literal, Optional
 
 from pydantic import Field
@@ -14,7 +13,7 @@ from open_notebook.database.repository import ensure_record_id
 from open_notebook.domain.base import ObjectModel
 
 
-def _record(value: Optional[str]) -> Optional[str]:
+def _record(value: Optional[str]) -> Any:
     return ensure_record_id(value) if value else None
 
 
@@ -80,9 +79,7 @@ class ConversationToolCall(ObjectModel):
     message: Optional[str] = None
     tool: str
     arguments: Dict[str, Any] = Field(default_factory=dict)
-    status: Literal[
-        "pending", "running", "completed", "rejected", "error"
-    ] = "pending"
+    status: Literal["pending", "running", "completed", "rejected", "error"] = "pending"
     result: Optional[str] = None
     error: Optional[str] = None
 

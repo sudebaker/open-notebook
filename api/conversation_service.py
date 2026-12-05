@@ -1,7 +1,6 @@
 """Conversation service: persistence, ownership, sharing and history."""
 
 import asyncio
-from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from langchain_core.runnables import RunnableConfig
@@ -9,10 +8,8 @@ from pydantic import BaseModel, Field
 
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.conversation import (
-    ConversationAttachment,
     ConversationMessage,
     ConversationShare,
-    ConversationToolCall,
 )
 from open_notebook.domain.notebook import ChatSession, Notebook
 from open_notebook.domain.user import User
@@ -48,7 +45,7 @@ class ConversationMessageView(BaseModel):
     created: Optional[str] = None
 
 
-def _record(value: Optional[str]) -> Optional[str]:
+def _record(value: Optional[str]) -> Any:
     return ensure_record_id(value) if value else None
 
 
@@ -113,15 +110,15 @@ async def require_owner(user: User, session_id: str) -> Tuple[str, ChatSession]:
     return full_id, session
 
 
-async def get_conversation_summary(
-    user: User, session_id: str
-) -> ConversationSummary:
+async def get_conversation_summary(user: User, session_id: str) -> ConversationSummary:
     _full_id, session = await get_conversation(user, session_id)
     shared = str(session.owner or "") != str(user.id)
     return await _summary(session, notebook_id=None, shared=shared)
 
 
-async def create_conversation(user: User, payload: Dict[str, Any]) -> ConversationSummary:
+async def create_conversation(
+    user: User, payload: Dict[str, Any]
+) -> ConversationSummary:
     mode = payload.get("mode")
     if mode not in ("model", "rag"):
         raise InvalidInputError("Conversation mode must be 'model' or 'rag'")
@@ -148,6 +145,7 @@ async def create_conversation(user: User, payload: Dict[str, Any]) -> Conversati
     )
     await session.save()
     if mode == "rag":
+        assert notebook_id is not None
         await session.relate_to_notebook(notebook_id)
     return await _summary(session, notebook_id=notebook_id, shared=False)
 
@@ -204,9 +202,7 @@ async def list_conversations(
                 _, session = await get_conversation(user, session_id)
             except NotFoundError:
                 continue
-            results.append(
-                await _summary(session, notebook_id=None, shared=True)
-            )
+            results.append(await _summary(session, notebook_id=None, shared=True))
         return results
 
     rows = await repo_query(

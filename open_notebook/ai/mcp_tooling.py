@@ -21,10 +21,12 @@ def _args_model(tool: McpToolDefinition) -> Type[Any]:
     properties = tool.input_schema.get("properties") or {}
     required = set(tool.input_schema.get("required") or [])
     fields: Dict[str, Any] = {}
-    for name, schema in properties.items():
+    for raw_name, schema in properties.items():
         if not isinstance(schema, dict):
             continue
-        python_type = _JSON_TYPES.get(schema.get("type"), Any)
+        name = str(raw_name)
+        type_name = str(schema.get("type") or "")
+        python_type = _JSON_TYPES.get(type_name, Any)
         default = ... if name in required else None
         fields[name] = (
             python_type,

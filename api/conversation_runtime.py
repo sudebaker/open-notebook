@@ -1,8 +1,7 @@
 """Async streaming runtime for the global model chat and RAG conversations."""
 
-import asyncio
 from datetime import datetime
-from typing import AsyncGenerator, Dict, Iterable, List, Optional
+from typing import Any, AsyncGenerator, Dict, Iterable, List, Optional
 
 from ai_prompter import Prompter
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
@@ -13,9 +12,9 @@ from api.conversation_service import (
     _notebook_id_for_session,
     list_messages,
 )
+from open_notebook.ai.mcp_tooling import mcp_tool_to_langchain
 from open_notebook.ai.provision import provision_langchain_model
 from open_notebook.database.repository import ensure_record_id, repo_query
-from open_notebook.ai.mcp_tooling import mcp_tool_to_langchain
 from open_notebook.domain.conversation import (
     ConversationAttachment,
     ConversationMessage,
@@ -38,7 +37,9 @@ def _history_text(messages: Iterable[ConversationMessageView]) -> str:
     )
 
 
-def _langchain_history(messages: Iterable[ConversationMessageView]) -> List[BaseMessage]:
+def _langchain_history(
+    messages: Iterable[ConversationMessageView],
+) -> List[BaseMessage]:
     history: List[BaseMessage] = []
     for message in messages:
         if message.type == "human":
@@ -96,7 +97,7 @@ async def _stream_response(
         model = await provision_langchain_model(
             _history_text(messages), model_id, "chat", max_tokens=8192
         )
-        stream_model = model
+        stream_model: Any = model
         if session.mcp_enabled and session.mcp_tools:
             url, key = await get_mcp_orchestrator_config()
             if url and key:
@@ -247,7 +248,11 @@ async def stream_regeneration(
     content: Optional[str] = None,
 ) -> AsyncGenerator[Dict[str, object], None]:
     """Delete everything after the target human turn and stream it again."""
-    full_id = message_id if message_id.startswith("chat_message:") else f"chat_message:{message_id}"
+    full_id = (
+        message_id
+        if message_id.startswith("chat_message:")
+        else f"chat_message:{message_id}"
+    )
     target = await ConversationMessage.get(full_id)
     if str(target.session) != str(session.id):
         raise ValueError("Message does not belong to this conversation")

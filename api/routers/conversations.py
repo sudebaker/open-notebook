@@ -13,6 +13,7 @@ from api.conversation_runtime import stream_regeneration, stream_turn
 from api.conversation_service import (
     ConversationMessageView,
     ConversationSummary,
+    _notebook_id_for_session,
     create_conversation,
     delete_conversation,
     export_markdown,
@@ -24,16 +25,14 @@ from api.conversation_service import (
     revoke_share,
     share_conversation,
     update_conversation,
-    _notebook_id_for_session,
 )
 from api.ownership import get_owned_or_404
-from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.conversation import (
     ConversationAttachment,
     ConversationToolCall,
 )
 from open_notebook.domain.integrations import get_mcp_orchestrator_config
-from open_notebook.domain.notebook import ChatSession, Notebook, Source
+from open_notebook.domain.notebook import Source
 from open_notebook.domain.user import User
 from open_notebook.exceptions import InvalidInputError, NotFoundError, OpenNotebookError
 from open_notebook.mcp_client import McpClient
@@ -283,7 +282,11 @@ async def attach_source(
         asset = getattr(source, "asset", None)
         file_path = getattr(asset, "file_path", None) if asset else None
         extension = os.path.splitext(str(file_path or ""))[1].lower()
-        kind = "image" if extension in {".png", ".jpg", ".jpeg", ".gif", ".webp"} else "file"
+        kind = (
+            "image"
+            if extension in {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+            else "file"
+        )
         attachment = ConversationAttachment(
             session=full_id,
             source=str(source.id),
@@ -352,9 +355,7 @@ async def share(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        result = await share_conversation(
-            current_user, session_id, request.username
-        )
+        result = await share_conversation(current_user, session_id, request.username)
         return {"shared_with": str(result.shared_with)}
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
