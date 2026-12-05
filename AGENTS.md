@@ -16,7 +16,7 @@ These come from the boss and override convenience. They are the same in every re
 - **Secrets never travel in chat, commits, READMEs or the shared Drive.** Credentials go through the private channel. `.env` files stay out of git.
 - **The boss's machines and services are his**: no touching servers, containers or databases other than the dev stack of this repo without telling him first. Changes to infra he owns are proposed as a PR, never applied to a working tree in place.
 - **Gate before a PR**: `uv run pytest tests/` and `uv run ruff check .` (+ `mypy` when the change touches types) must pass, and so must the frontend gate when `frontend/` is touched. A substantial change runs the suite; a typo in a doc does not need it.
-- **One branch per task, one PR per task.** Nobody merges their own PR: Fidel reviews, Amparo verifies against a running stack, Bruno orders the merges. Work happens in a `git worktree`, never in the main checkout.
+- **One branch per task; close out on `main` by default.** Work happens in a `git worktree`, never in the main checkout. When the task is done and its gate passes, merge the task branch into `main`, commit, push `origin main`, and remove the worktree. A PR/review-first flow (Fidel reviews, Amparo verifies against a running stack, Bruno orders the merges) applies only when the boss explicitly asks for one; otherwise do not leave the work stranded in a branch or worktree.
 - **Commit identity** comes from the house `git` shim (`hermes-<name>`); never override `GIT_AUTHOR_*`/`GIT_COMMITTER_*` by hand.
 
 ## Team
