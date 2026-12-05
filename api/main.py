@@ -36,6 +36,7 @@ from api.routers import (
     auth,
     capabilities,
     chat,
+    conversations,
     config,
     credentials,
     embedding,
@@ -526,6 +527,12 @@ app.include_router(
 )
 app.include_router(
     chat.router, prefix="/api", tags=["chat"], dependencies=_auth_required
+)
+app.include_router(
+    conversations.router,
+    prefix="/api",
+    tags=["conversations"],
+    dependencies=_auth_required,
 )
 app.include_router(
     source_chat.router,

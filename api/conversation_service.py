@@ -113,6 +113,14 @@ async def require_owner(user: User, session_id: str) -> Tuple[str, ChatSession]:
     return full_id, session
 
 
+async def get_conversation_summary(
+    user: User, session_id: str
+) -> ConversationSummary:
+    _full_id, session = await get_conversation(user, session_id)
+    shared = str(session.owner or "") != str(user.id)
+    return await _summary(session, notebook_id=None, shared=shared)
+
+
 async def create_conversation(user: User, payload: Dict[str, Any]) -> ConversationSummary:
     mode = payload.get("mode")
     if mode not in ("model", "rag"):
