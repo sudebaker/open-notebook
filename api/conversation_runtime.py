@@ -15,8 +15,14 @@ from api.conversation_service import (
 )
 from open_notebook.ai.provision import provision_langchain_model
 from open_notebook.database.repository import ensure_record_id, repo_query
-from open_notebook.domain.conversation import ConversationMessage
-from open_notebook.domain.notebook import ChatSession
+from open_notebook.ai.mcp_tooling import mcp_tool_to_langchain
+from open_notebook.domain.conversation import (
+    ConversationAttachment,
+    ConversationMessage,
+    ConversationToolCall,
+)
+from open_notebook.domain.integrations import get_mcp_orchestrator_config
+from open_notebook.domain.notebook import ChatSession, Source
 from open_notebook.domain.user import User
 from open_notebook.exceptions import OpenNotebookError
 from open_notebook.utils import clean_thinking_content
@@ -75,24 +81,82 @@ async def _stream_response(
     user_message: ConversationMessage,
     *,
     rag: Optional[RagContext] = None,
+    extra_context: Optional[str] = None,
 ) -> AsyncGenerator[Dict[str, object], None]:
     session_id = str(session.id)
     messages = await list_messages(user, session_id)
     history = _langchain_history(messages)
     system = _system_prompt(session, rag)
+    if extra_context:
+        system += f"\n\n# ATTACHMENTS\n\n{extra_context}"
     payload = [SystemMessage(content=system)] + history
     model_id = session.model_override or ""
+    mcp_client = None
     try:
         model = await provision_langchain_model(
             _history_text(messages), model_id, "chat", max_tokens=8192
         )
+        stream_model = model
+        if session.mcp_enabled and session.mcp_tools:
+            url, key = await get_mcp_orchestrator_config()
+            if url and key:
+                from open_notebook.mcp_client import McpClient
+
+                mcp_client = McpClient(url, key)
+                definitions = await mcp_client.list_tools()
+                selected = [
+                    definition
+                    for definition in definitions
+                    if definition.name in session.mcp_tools
+                ]
+                tools = [
+                    mcp_tool_to_langchain(definition, mcp_client)
+                    for definition in selected
+                ]
+                if tools:
+                    if not hasattr(model, "bind_tools"):
+                        raise ValueError(
+                            "The selected model does not support MCP tool calls"
+                        )
+                    stream_model = model.bind_tools(tools)
+
         content = ""
-        async for chunk in model.astream(payload):
+        aggregated = None
+        async for chunk in stream_model.astream(payload):
             piece = _chunk_text(chunk)
-            if not piece:
-                continue
-            content += piece
-            yield {"type": "token", "content": piece}
+            if piece:
+                content += piece
+                yield {"type": "token", "content": piece}
+            try:
+                aggregated = chunk if aggregated is None else aggregated + chunk
+            except Exception:
+                aggregated = chunk
+
+        tool_calls = getattr(aggregated, "tool_calls", None) if aggregated else None
+        if tool_calls:
+            for call in tool_calls:
+                if isinstance(call, dict):
+                    name = call.get("name")
+                    arguments = call.get("args") or {}
+                else:
+                    name = getattr(call, "name", None)
+                    arguments = getattr(call, "args", None) or {}
+                if not name:
+                    continue
+                pending = ConversationToolCall(
+                    session=session_id,
+                    tool=str(name),
+                    arguments=arguments,
+                    status="pending",
+                )
+                await pending.save()
+                yield {
+                    "type": "tool_approval_required",
+                    "id": str(pending.id or ""),
+                    "tool": str(name),
+                    "arguments": arguments,
+                }
+            return
 
         if not content.strip():
             raise ValueError("The model returned an empty response")
@@ -115,6 +179,9 @@ async def _stream_response(
         logger.error(f"Conversation stream failed: {exc}")
         _, message = classify_error(exc)
         yield {"type": "error", "message": message}
+    finally:
+        if mcp_client is not None:
+            await mcp_client.aclose()
 
 
 async def stream_turn(
@@ -133,6 +200,21 @@ async def stream_turn(
         status="complete",
     )
     await message.save()
+    attachment_context: List[str] = []
+    for attachment_id in attachment_ids:
+        try:
+            attachment = await ConversationAttachment.get(attachment_id)
+            if str(attachment.session) != str(session.id):
+                continue
+            attachment.message = str(message.id)
+            await attachment.save()
+            source = await Source.get(attachment.source)
+            attachment_context.append(
+                f"[{source.id}] {source.title or 'Attachment'}\n"
+                f"{source.full_text or '[No extracted text available yet.]'}"
+            )
+        except Exception:
+            continue
     yield {"type": "user_message", "id": str(message.id or ""), "content": content}
     rag = None
     if session.mode == "rag":
@@ -146,7 +228,13 @@ async def stream_turn(
             "type": "citations",
             "citations": [citation.model_dump() for citation in rag.citations],
         }
-    async for event in _stream_response(user, session, message, rag=rag):
+    async for event in _stream_response(
+        user,
+        session,
+        message,
+        rag=rag,
+        extra_context="\n\n".join(attachment_context) if attachment_context else None,
+    ):
         yield event
     yield {"type": "complete"}
 

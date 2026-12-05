@@ -28,10 +28,15 @@ from api.conversation_service import (
 )
 from api.ownership import get_owned_or_404
 from open_notebook.database.repository import ensure_record_id, repo_query
-from open_notebook.domain.conversation import ConversationAttachment
+from open_notebook.domain.conversation import (
+    ConversationAttachment,
+    ConversationToolCall,
+)
+from open_notebook.domain.integrations import get_mcp_orchestrator_config
 from open_notebook.domain.notebook import ChatSession, Notebook, Source
 from open_notebook.domain.user import User
 from open_notebook.exceptions import InvalidInputError, NotFoundError, OpenNotebookError
+from open_notebook.mcp_client import McpClient
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
@@ -124,9 +129,24 @@ async def get_mcp_tools(
     session_id: Optional[str] = Query(None),
     current_user: User = Depends(get_current_user),
 ):
-    # Implemented by the MCP task; the endpoint exists so the UI can call it
-    # during development without a 404.
-    return {"tools": []}
+    url, key = await get_mcp_orchestrator_config()
+    if not url or not key:
+        return {"tools": []}
+    client = McpClient(url, key)
+    try:
+        tools = await client.list_tools()
+        return {
+            "tools": [
+                {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "input_schema": tool.input_schema,
+                }
+                for tool in tools
+            ]
+        }
+    finally:
+        await client.aclose()
 
 
 @router.post("", response_model=ConversationSummary)
@@ -365,9 +385,36 @@ async def decide_tool_call(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        await require_owner(current_user, session_id)
-        return {"approved": request.approved, "status": "accepted"}
+        full_id, _session = await require_owner(current_user, session_id)
+        call = await ConversationToolCall.get(call_id)
+        if str(call.session) != full_id:
+            raise NotFoundError("Tool call not found")
+        if call.status != "pending":
+            raise InvalidInputError("Tool call is no longer pending")
+        if not request.approved:
+            call.status = "rejected"
+            await call.save()
+            return {"approved": False, "status": "rejected"}
+        url, key = await get_mcp_orchestrator_config()
+        if not url or not key:
+            raise InvalidInputError("MCP orchestrator is not configured")
+        client = McpClient(url, key)
+        try:
+            result = await client.call_tool(call.tool, call.arguments)
+        finally:
+            await client.aclose()
+        call.status = "error" if result.is_error else "completed"
+        call.result = result.text
+        await call.save()
+        return {
+            "approved": True,
+            "status": call.status,
+            "result": result.text,
+            "structured": result.structured,
+        }
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InvalidInputError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OpenNotebookError:
         raise
