@@ -1,15 +1,15 @@
 'use client'
 
 import { useMemo } from 'react'
-import { useNotebookChat } from '@/lib/hooks/use-notebook-chat'
 import { useNotes } from '@/lib/hooks/use-notes'
-import { ChatPanel } from '@/components/sources/ChatPanel'
+import { ConversationWorkspace } from '@/components/conversations/ConversationWorkspace'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
 import { Card, CardContent } from '@/components/ui/card'
 import { AlertCircle } from 'lucide-react'
 import { ContextSelections } from '../[id]/page'
 import { useTranslation } from '@/lib/hooks/use-translation'
 import { SourceListResponse } from '@/lib/types/api'
+import { buildConversationContextConfig } from '@/lib/utils/conversation-context'
 
 interface ChatColumnProps {
   notebookId: string
@@ -21,49 +21,13 @@ interface ChatColumnProps {
 export function ChatColumn({ notebookId, contextSelections, sources, sourcesLoading }: ChatColumnProps) {
   const { t } = useTranslation()
 
-  // Fetch notes for this notebook
+  // Fetch notes for this notebook so their context selections can be sent.
   const { data: notes = [], isLoading: notesLoading } = useNotes(notebookId)
 
-  // Initialize notebook chat hook
-  const chat = useNotebookChat({
-    notebookId,
-    sources,
-    notes,
-    contextSelections
-  })
-
-  // Calculate context stats for indicator
-  const contextStats = useMemo(() => {
-    let sourcesInsights = 0
-    let sourcesFull = 0
-    let notesCount = 0
-
-    // Count sources by mode
-    sources.forEach(source => {
-      const mode = contextSelections.sources[source.id]
-      if (mode === 'insights') {
-        sourcesInsights++
-      } else if (mode === 'full') {
-        sourcesFull++
-      }
-    })
-
-    // Count notes that are included (not 'off')
-    notes.forEach(note => {
-      const mode = contextSelections.notes[note.id]
-      if (mode === 'full') {
-        notesCount++
-      }
-    })
-
-    return {
-      sourcesInsights,
-      sourcesFull,
-      notesCount,
-      tokenCount: chat.tokenCount,
-      charCount: chat.charCount
-    }
-  }, [sources, notes, contextSelections, chat.tokenCount, chat.charCount])
+  const contextConfig = useMemo(
+    () => buildConversationContextConfig(sources, notes, contextSelections),
+    [sources, notes, contextSelections]
+  )
 
   // Show loading state while sources/notes are being fetched
   if (sourcesLoading || notesLoading) {
@@ -92,24 +56,11 @@ export function ChatColumn({ notebookId, contextSelections, sources, sourcesLoad
   }
 
   return (
-    <ChatPanel
-      title={t('chat.chatWithNotebook')}
-      contextType="notebook"
-      messages={chat.messages}
-      isStreaming={chat.isSending}
-      contextIndicators={null}
-      onSendMessage={(message, modelOverride) => chat.sendMessage(message, modelOverride)}
-      modelOverride={chat.currentSession?.model_override ?? chat.pendingModelOverride ?? undefined}
-      onModelChange={(model) => chat.setModelOverride(model ?? null)}
-      sessions={chat.sessions}
-      currentSessionId={chat.currentSessionId}
-      onCreateSession={(title) => chat.createSession(title)}
-      onSelectSession={chat.switchSession}
-      onUpdateSession={(sessionId, title) => chat.updateSession(sessionId, { title })}
-      onDeleteSession={chat.deleteSession}
-      loadingSessions={chat.loadingSessions}
-      notebookContextStats={contextStats}
+    <ConversationWorkspace
+      mode="rag"
       notebookId={notebookId}
+      contextConfig={contextConfig}
+      title={t('chat.chatWithNotebook')}
     />
   )
 }

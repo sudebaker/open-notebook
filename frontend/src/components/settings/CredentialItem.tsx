@@ -14,9 +14,11 @@ import {
   Check,
   X,
   Bot,
+  Eye,
+  EyeOff,
 } from 'lucide-react'
 import { useTranslation } from '@/lib/hooks/use-translation'
-import { useDeleteModel, useTestModel } from '@/lib/hooks/use-models'
+import { useDeleteModel, useTestModel, useUpdateModel } from '@/lib/hooks/use-models'
 import { useCredential, useTestCredential } from '@/lib/hooks/use-credentials'
 import { Credential } from '@/lib/api/credentials'
 import { Model, ModelDefaults } from '@/lib/types/models'
@@ -49,6 +51,7 @@ export function CredentialItem({
   const { testCredential, isPending: isTestPending, testResults } = useTestCredential()
   const { testModel, isPending: isModelTestPending, testingModelId, testResult: modelTestResult, testedModelName, clearResult: clearModelTestResult } = useTestModel()
   const deleteModel = useDeleteModel()
+  const updateModel = useUpdateModel()
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [discoverOpen, setDiscoverOpen] = useState(false)
@@ -70,6 +73,7 @@ export function CredentialItem({
       'Embedding': defaults.default_embedding_model,
       'TTS': defaults.default_text_to_speech_model,
       'STT': defaults.default_speech_to_text_model,
+      'Vision': defaults.default_vision_model,
     }
     for (const [slot, modelId] of Object.entries(slotMap)) {
       if (modelId) defaultSlots[modelId] = slot
@@ -175,6 +179,34 @@ export function CredentialItem({
                         >
                           {model.name}
                           {defaultSlot && <span className="ml-0.5 opacity-75">({defaultSlot})</span>}
+                          {model.type === 'language' && (
+                            <button
+                              className={`ml-0.5 transition-opacity ${
+                                model.supports_vision
+                                  ? 'opacity-100 text-teal'
+                                  : 'opacity-40 hover:opacity-80'
+                              }`}
+                              onClick={() =>
+                                updateModel.mutate({
+                                  id: model.id,
+                                  supports_vision: !model.supports_vision,
+                                })
+                              }
+                              aria-label={t('models.supportsVision')}
+                              aria-pressed={!!model.supports_vision}
+                              title={
+                                model.supports_vision
+                                  ? t('models.supportsVision')
+                                  : t('models.visionModelLabel')
+                              }
+                            >
+                              {model.supports_vision ? (
+                                <Eye className="h-3 w-3" />
+                              ) : (
+                                <EyeOff className="h-3 w-3" />
+                              )}
+                            </button>
+                          )}
                           <button
                             className="ml-0.5 opacity-0 group-hover/model:opacity-60 hover:!opacity-100 transition-opacity"
                             onClick={() => testModel(model.id, model.name)}

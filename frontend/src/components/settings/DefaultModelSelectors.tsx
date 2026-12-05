@@ -22,6 +22,8 @@ interface DefaultConfig {
   required?: boolean
   /** When unset, this default falls back to the chat default (see open_notebook/ai/models.py). */
   fallsBackToChat?: boolean
+  /** Restrict the choices to models that declare vision support. */
+  onlyVision?: boolean
   id: string
 }
 
@@ -157,6 +159,7 @@ export function DefaultModelSelectors({
     { key: 'default_transformation_model', label: t('models.transformationModelLabel'), description: t('models.transformationModelDesc'), modelType: 'language', fallsBackToChat: true, id: `${generatedId}-transform` },
     { key: 'default_tools_model', label: t('models.toolsModelLabel'), description: t('models.toolsModelDesc'), modelType: 'language', fallsBackToChat: true, id: `${generatedId}-tools` },
     { key: 'large_context_model', label: t('models.largeContextModelLabel'), description: t('models.largeContextModelDesc'), modelType: 'language', fallsBackToChat: true, id: `${generatedId}-large` },
+    { key: 'default_vision_model', label: t('models.visionModelLabel'), description: t('models.visionModelDesc'), modelType: 'language', onlyVision: true, id: `${generatedId}-vision` },
   ]
 
   const defaultConfigs = [...primaryConfigs, ...advancedConfigs]
@@ -235,12 +238,14 @@ export function DefaultModelSelectors({
         {/* Advanced models: Transformation, Tools, Large Context */}
         <div className="border-t pt-3">
           <p className="text-xs text-muted-foreground mb-3">{t('navigation.advanced')}</p>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {advancedConfigs.map(config => (
                 <DefaultModelSelect
                   key={config.key}
                   config={config}
-                  available={getModelsForType(config.modelType)}
+                  available={getModelsForType(config.modelType).filter(
+                    (model) => !config.onlyVision || model.supports_vision
+                  )}
                   currentValue={watch(config.key) || undefined}
                   onChange={handleChange}
                   showDescription

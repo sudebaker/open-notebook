@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { Save, Copy, Loader2, Check } from 'lucide-react'
+import { Save, Copy, Loader2, Check, RefreshCw, Pencil } from 'lucide-react'
 import { useCreateNote } from '@/lib/hooks/use-notes'
 import { toast } from 'sonner'
 import { useTranslation } from '@/lib/hooks/use-translation'
@@ -11,14 +11,25 @@ import { useTranslation } from '@/lib/hooks/use-translation'
 interface MessageActionsProps {
   content: string
   notebookId?: string
+  /** Shared conversations are read-only: copy stays, writing a note does not. */
+  readOnly?: boolean
+  onRegenerate?: () => void
+  onEdit?: () => void
 }
 
-export function MessageActions({ content, notebookId }: MessageActionsProps) {
+export function MessageActions({
+  content,
+  notebookId,
+  readOnly = false,
+  onRegenerate,
+  onEdit,
+}: MessageActionsProps) {
   const { t } = useTranslation()
   const [copySuccess, setCopySuccess] = useState(false)
   const createNote = useCreateNote()
 
   const handleSaveToNote = () => {
+    if (readOnly) return
     if (!notebookId) {
       toast.error(t('sources.cannotSaveNoteNoNotebook'))
       return
@@ -71,7 +82,7 @@ export function MessageActions({ content, notebookId }: MessageActionsProps) {
   return (
     <TooltipProvider>
       <div className="flex gap-1">
-        {notebookId && (
+        {notebookId && !readOnly && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -90,6 +101,42 @@ export function MessageActions({ content, notebookId }: MessageActionsProps) {
             </TooltipTrigger>
             <TooltipContent>
               <p>{t('common.saveToNote')}</p>
+            </TooltipContent>
+          </Tooltip>
+        )}
+        {onRegenerate && !readOnly && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2"
+                onClick={onRegenerate}
+                aria-label={t('chat.regenerate')}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>{t('chat.regenerate')}</p>
+            </TooltipContent>
+          </Tooltip>
+        )}
+        {onEdit && !readOnly && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2"
+                onClick={onEdit}
+                aria-label={t('chat.editMessage')}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>{t('chat.editMessage')}</p>
             </TooltipContent>
           </Tooltip>
         )}

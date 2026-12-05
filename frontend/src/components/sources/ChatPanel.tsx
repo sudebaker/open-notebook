@@ -1,23 +1,38 @@
 'use client'
 
-import { memo, useCallback, useState, useRef, useEffect, useId } from 'react'
+import { memo, useCallback, useEffect, useState, useRef, useId, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Bot, User, Send, Loader2, FileText, Lightbulb, StickyNote, Clock } from 'lucide-react'
+import {
+  Bot,
+  User,
+  Send,
+  Loader2,
+  FileText,
+  Lightbulb,
+  StickyNote,
+  Clock,
+  Paperclip,
+  ImagePlus,
+  X,
+  AlertCircle,
+} from 'lucide-react'
 import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
 import {
-  SourceChatMessage,
-  SourceChatContextIndicator,
-  BaseChatSession
+  BaseChatSession,
+  ConversationAttachment,
+  ConversationCitation,
+  ConversationToolCall,
 } from '@/lib/types/api'
 import { ModelSelector } from './ModelSelector'
 import { ContextIndicator } from '@/components/common/ContextIndicator'
 import { SessionManager } from '@/components/sources/SessionManager'
 import { MessageActions } from '@/components/sources/MessageActions'
+import { ToolCallApproval } from '@/components/conversations/ToolCallApproval'
 import { convertReferencesToCompactMarkdown, createCompactReferenceLinkComponent } from '@/lib/utils/source-references'
 import { useModalManager } from '@/lib/hooks/use-modal-manager'
 import { toast } from 'sonner'
@@ -32,10 +47,29 @@ interface NotebookContextStats {
   charCount?: number
 }
 
+export interface ChatPanelMessage {
+  id: string
+  type: 'human' | 'ai' | 'tool'
+  content: string
+  status?: 'complete' | 'error'
+  model?: string | null
+  citations?: ConversationCitation[]
+  attachments?: ConversationAttachment[]
+  timestamp?: string
+}
+
+export interface ChatPanelAttachment extends ConversationAttachment {
+  title?: string | null
+}
+
 interface ChatPanelProps {
-  messages: SourceChatMessage[]
+  messages: ChatPanelMessage[]
   isStreaming: boolean
-  contextIndicators: SourceChatContextIndicator | null
+  contextIndicators: {
+    sources?: string[]
+    insights?: string[]
+    notes?: string[]
+  } | null
   // Resolves to false when the send failed
   onSendMessage: (message: string, modelOverride?: string) => Promise<boolean>
   modelOverride?: string
@@ -55,6 +89,19 @@ interface ChatPanelProps {
   notebookContextStats?: NotebookContextStats
   // Notebook ID for saving notes
   notebookId?: string
+  // Shared conversation workspace props
+  attachments?: ChatPanelAttachment[]
+  attachmentControls?: ReactNode
+  onAttachFiles?: (files: File[]) => void
+  onRemoveAttachment?: (attachmentId: string) => void
+  toolCall?: ConversationToolCall | null
+  onToolDecision?: (callId: string, approved: boolean) => void
+  isToolDecisionPending?: boolean
+  messageExtras?: (message: ChatPanelMessage) => ReactNode
+  onEditMessage?: (message: ChatPanelMessage) => void
+  onRegenerateMessage?: (message: ChatPanelMessage) => void
+  readOnly?: boolean
+  initialInput?: string
 }
 
 export function ChatPanel({
@@ -74,7 +121,19 @@ export function ChatPanel({
   title,
   contextType = 'source',
   notebookContextStats,
-  notebookId
+  notebookId,
+  attachments = [],
+  attachmentControls,
+  onAttachFiles,
+  onRemoveAttachment,
+  toolCall,
+  onToolDecision,
+  isToolDecisionPending = false,
+  messageExtras,
+  onEditMessage,
+  onRegenerateMessage,
+  readOnly = false,
+  initialInput,
 }: ChatPanelProps) {
   const { t } = useTranslation()
   const [sessionManagerOpen, setSessionManagerOpen] = useState(false)
@@ -103,45 +162,50 @@ export function ChatPanel({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
+  const latestAiId = [...messages].reverse().find((message) => message.type === 'ai')?.id
+  const latestHumanId = [...messages].reverse().find((message) => message.type === 'human')?.id
+
   return (
     <>
     <Card className="flex flex-col h-full flex-1 overflow-hidden">
       <CardHeader className="pb-3 flex-shrink-0">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">
             <span aria-hidden className="h-3.5 w-[3px] rounded-full bg-teal" />
             {title || (contextType === 'source' ? t('chat.chatWith', { name: t('navigation.sources') }) : t('chat.chatWith', { name: t('common.notebook') }))}
           </CardTitle>
-          {onSelectSession && onCreateSession && onDeleteSession && (
-            <Dialog open={sessionManagerOpen} onOpenChange={setSessionManagerOpen}>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="gap-2 text-muted-foreground"
-                onClick={() => setSessionManagerOpen(true)}
-                // Switching mid-reply would show the old session's messages (#1391)
-                disabled={loadingSessions || isStreaming}
-              >
-                <Clock className="h-4 w-4" />
-                <span className="text-xs">{t('chat.sessions')}</span>
-              </Button>
-              <DialogContent className="sm:max-w-[420px] p-0 overflow-hidden">
-                <DialogTitle className="sr-only">{t('chat.sessionsTitle')}</DialogTitle>
-                <SessionManager
-                  sessions={sessions}
-                  currentSessionId={currentSessionId ?? null}
-                  onCreateSession={(title) => onCreateSession?.(title)}
-                  onSelectSession={(sessionId) => {
-                    onSelectSession(sessionId)
-                    setSessionManagerOpen(false)
-                  }}
-                  onUpdateSession={(sessionId, title) => onUpdateSession?.(sessionId, title)}
-                  onDeleteSession={(sessionId) => onDeleteSession?.(sessionId)}
-                  loadingSessions={loadingSessions}
-                />
-              </DialogContent>
-            </Dialog>
-          )}
+          <div className="flex items-center gap-1">
+            {!readOnly && onSelectSession && onCreateSession && onDeleteSession && (
+              <Dialog open={sessionManagerOpen} onOpenChange={setSessionManagerOpen}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="gap-2 text-muted-foreground"
+                  onClick={() => setSessionManagerOpen(true)}
+                  // Switching mid-reply would show the old session's messages (#1391)
+                  disabled={loadingSessions || isStreaming}
+                >
+                  <Clock className="h-4 w-4" />
+                  <span className="text-xs">{t('chat.sessions')}</span>
+                </Button>
+                <DialogContent className="sm:max-w-[420px] p-0 overflow-hidden">
+                  <DialogTitle className="sr-only">{t('chat.sessionsTitle')}</DialogTitle>
+                  <SessionManager
+                    sessions={sessions}
+                    currentSessionId={currentSessionId ?? null}
+                    onCreateSession={(title) => onCreateSession?.(title)}
+                    onSelectSession={(sessionId) => {
+                      onSelectSession(sessionId)
+                      setSessionManagerOpen(false)
+                    }}
+                    onUpdateSession={(sessionId, title) => onUpdateSession?.(sessionId, title)}
+                    onDeleteSession={(sessionId) => onDeleteSession?.(sessionId)}
+                    loadingSessions={loadingSessions}
+                  />
+                </DialogContent>
+              </Dialog>
+            )}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="flex-1 flex flex-col min-h-0 p-0">
@@ -162,6 +226,10 @@ export function ChatPanel({
                   message={message}
                   notebookId={notebookId}
                   onReferenceClick={handleReferenceClick}
+                  readOnly={readOnly}
+                  messageExtras={messageExtras}
+                  onEditMessage={message.id === latestHumanId ? onEditMessage : undefined}
+                  onRegenerateMessage={message.id === latestAiId ? onRegenerateMessage : undefined}
                 />
               ))
             )}
@@ -185,22 +253,22 @@ export function ChatPanel({
         {contextIndicators && (
           <div className="border-t px-4 py-2">
             <div className="flex flex-wrap gap-2 text-xs">
-              {contextIndicators.sources?.length > 0 && (
+              {(contextIndicators.sources?.length ?? 0) > 0 && (
                 <Badge variant="outline" className="gap-1">
                   <FileText className="h-3 w-3" />
-                  {t('chat.sourcesCount', { count: contextIndicators.sources.length })}
+                  {t('chat.sourcesCount', { count: contextIndicators.sources?.length ?? 0 })}
                 </Badge>
               )}
-              {contextIndicators.insights?.length > 0 && (
+              {(contextIndicators.insights?.length ?? 0) > 0 && (
                 <Badge variant="outline" className="gap-1">
                   <Lightbulb className="h-3 w-3" />
-                  {contextIndicators.insights.length} {contextIndicators.insights.length === 1 ? t('common.insight') : t('common.insights')}
+                  {contextIndicators.insights?.length} {contextIndicators.insights?.length === 1 ? t('common.insight') : t('common.insights')}
                 </Badge>
               )}
-              {contextIndicators.notes?.length > 0 && (
+              {(contextIndicators.notes?.length ?? 0) > 0 && (
                 <Badge variant="outline" className="gap-1">
                   <StickyNote className="h-3 w-3" />
-                  {contextIndicators.notes.length} {contextIndicators.notes.length === 1 ? t('common.note') : t('common.notes')}
+                  {contextIndicators.notes?.length} {contextIndicators.notes?.length === 1 ? t('common.note') : t('common.notes')}
                 </Badge>
               )}
             </div>
@@ -218,13 +286,73 @@ export function ChatPanel({
           />
         )}
 
+        {/* Attachments */}
+        {attachmentControls}
+        {attachments.length > 0 && (
+          <div className="border-t px-4 py-2 space-y-1.5">
+            {attachments.map((attachment) => {
+              const processing = ['new', 'queued', 'running', 'processing', 'unknown'].includes(
+                attachment.status ?? ''
+              )
+              return (
+                <div key={attachment.id} className="flex items-center gap-2 text-xs">
+                  <Paperclip className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="truncate flex-1">
+                    {attachment.title || attachment.source_id}
+                  </span>
+                  {processing ? (
+                    <span className="flex items-center gap-1 text-muted-foreground">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      {t('common.processing')}
+                    </span>
+                  ) : (
+                    <Badge variant="outline" className="text-[10px]">
+                      {attachment.mode === 'vision' ? t('chat.attachImages') : t('chat.attachFiles')}
+                    </Badge>
+                  )}
+                  {!readOnly && onRemoveAttachment && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 w-6 p-0"
+                      onClick={() => onRemoveAttachment(attachment.id)}
+                      aria-label={`${t('common.remove')}: ${attachment.title || attachment.source_id}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        {/* Pending MCP tool approval */}
+        {toolCall && onToolDecision && (
+          <ToolCallApproval
+            toolCall={toolCall}
+            onDecision={onToolDecision}
+            isPending={isToolDecisionPending}
+          />
+        )}
+
+        {readOnly && (
+          <div className="border-t px-4 py-2 text-xs text-muted-foreground" role="status">
+            {t('chat.sharedReadOnly')}
+          </div>
+        )}
+
         {/* Input Area */}
-        <ChatComposer
-          onSendMessage={onSendMessage}
-          isStreaming={isStreaming}
-          modelOverride={modelOverride}
-          onModelChange={onModelChange}
-        />
+        {!readOnly && (
+          <ChatComposer
+            onSendMessage={onSendMessage}
+            isStreaming={isStreaming}
+            modelOverride={modelOverride}
+            onModelChange={onModelChange}
+            onAttachFiles={onAttachFiles}
+            initialInput={initialInput}
+          />
+        )}
       </CardContent>
     </Card>
 
@@ -239,17 +367,29 @@ interface ChatComposerProps {
   isStreaming: boolean
   modelOverride?: string
   onModelChange?: (model?: string) => void
+  onAttachFiles?: (files: File[]) => void
+  initialInput?: string
 }
 
 function ChatComposer({
   onSendMessage,
   isStreaming,
   modelOverride,
-  onModelChange
+  onModelChange,
+  onAttachFiles,
+  initialInput,
 }: ChatComposerProps) {
   const { t } = useTranslation()
   const chatInputId = useId()
-  const [input, setInput] = useState('')
+  const fileInputId = useId()
+  const imageInputId = useId()
+  const [input, setInput] = useState(initialInput ?? '')
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (initialInput) setInput(initialInput)
+  }, [initialInput])
 
   // Without a default chat model or a per-session override the request can
   // only fail, so don't offer it (Ask does the same). Unknown while loading.
@@ -280,6 +420,11 @@ function ChatComposer({
     }
   }
 
+  const handleFiles = (files: FileList | null) => {
+    if (!files || files.length === 0 || !onAttachFiles) return
+    onAttachFiles(Array.from(files))
+  }
+
   // Detect platform for placeholder text
   const isMac = typeof navigator !== 'undefined' && navigator.userAgent.toUpperCase().indexOf('MAC') >= 0
   const keyHint = isMac ? '⌘+Enter' : 'Ctrl+Enter'
@@ -303,6 +448,57 @@ function ChatComposer({
       )}
 
       <div className="flex gap-2 items-end min-w-0">
+        {onAttachFiles && (
+          <>
+            <input
+              id={fileInputId}
+              ref={fileInputRef}
+              type="file"
+              multiple
+              className="sr-only"
+              onChange={(event) => {
+                handleFiles(event.target.files)
+                event.target.value = ''
+              }}
+            />
+            <input
+              id={imageInputId}
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="sr-only"
+              onChange={(event) => {
+                handleFiles(event.target.files)
+                event.target.value = ''
+              }}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-[40px] w-[40px] flex-shrink-0"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isStreaming}
+              aria-label={t('chat.attachFiles')}
+              title={t('chat.attachFiles')}
+            >
+              <Paperclip className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-[40px] w-[40px] flex-shrink-0"
+              onClick={() => imageInputRef.current?.click()}
+              disabled={isStreaming}
+              aria-label={t('chat.attachImages')}
+              title={t('chat.attachImages')}
+            >
+              <ImagePlus className="h-4 w-4" />
+            </Button>
+          </>
+        )}
         <Textarea
           id={chatInputId}
           name="chat-message"
@@ -336,16 +532,37 @@ function ChatComposer({
 // Single chat message row. Memoized so historical messages don't re-render when
 // unrelated state (e.g. the composer input) changes.
 interface ChatMessageProps {
-  message: SourceChatMessage
+  message: ChatPanelMessage
   notebookId?: string
   onReferenceClick: (type: string, id: string) => void
+  readOnly?: boolean
+  onEditMessage?: (message: ChatPanelMessage) => void
+  onRegenerateMessage?: (message: ChatPanelMessage) => void
+  messageExtras?: (message: ChatPanelMessage) => ReactNode
 }
 
 const ChatMessage = memo(function ChatMessage({
   message,
   notebookId,
-  onReferenceClick
+  onReferenceClick,
+  readOnly = false,
+  onEditMessage,
+  onRegenerateMessage,
+  messageExtras,
 }: ChatMessageProps) {
+  const { t } = useTranslation()
+
+  if (message.type === 'tool') {
+    return (
+      <div className="flex justify-center">
+        <Badge variant="secondary" className="text-xs gap-1">
+          <Bot className="h-3 w-3" />
+          {message.content}
+        </Badge>
+      </div>
+    )
+  }
+
   return (
     <div
       className={`flex gap-3 ${
@@ -364,14 +581,41 @@ const ChatMessage = memo(function ChatMessage({
           className={`rounded-lg px-4 py-2 border ${
             message.type === 'human'
               ? 'bg-muted'
-              : 'bg-card'
+              : message.status === 'error'
+                ? 'bg-destructive/5 border-destructive/40'
+                : 'bg-card'
           }`}
         >
           {message.type === 'ai' ? (
-            <AIMessageContent
-              content={message.content}
-              onReferenceClick={onReferenceClick}
-            />
+            <>
+              <AIMessageContent
+                content={message.content}
+                onReferenceClick={onReferenceClick}
+              />
+              {message.status === 'error' && (
+                <p className="mt-2 flex items-center gap-1 text-xs text-destructive">
+                  <AlertCircle className="h-3 w-3" />
+                  {t('common.error')}
+                </p>
+              )}
+              {(message.citations?.length ?? 0) > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                    {t('common.references')}
+                  </span>
+                  {message.citations?.map((citation, index) => (
+                    <Badge
+                      key={`${citation.id}-${index}`}
+                      variant="outline"
+                      className="max-w-[220px] truncate text-[10px]"
+                      title={citation.title || citation.id}
+                    >
+                      {index + 1}. {citation.title || citation.id}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </>
           ) : (
             <p className="text-sm break-all">{message.content}</p>
           )}
@@ -380,8 +624,22 @@ const ChatMessage = memo(function ChatMessage({
           <MessageActions
             content={message.content}
             notebookId={notebookId}
+            readOnly={readOnly}
+            onRegenerate={
+              onRegenerateMessage ? () => onRegenerateMessage(message) : undefined
+            }
           />
         )}
+        {message.type === 'human' && onEditMessage && (
+          <div className="flex justify-end">
+            <MessageActions
+              content={message.content}
+              readOnly={readOnly}
+              onEdit={() => onEditMessage(message)}
+            />
+          </div>
+        )}
+        {messageExtras?.(message)}
       </div>
       {message.type === 'human' && (
         <div className="flex-shrink-0">

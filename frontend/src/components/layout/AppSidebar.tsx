@@ -41,6 +41,7 @@ import {
   Wrench,
   Command,
   Users,
+  MessageSquare,
 } from 'lucide-react'
 
 const getNavigation = (t: TFunction, isAdmin = false) => {
@@ -64,6 +65,7 @@ const getNavigation = (t: TFunction, isAdmin = false) => {
     {
       title: t('navigation.process'),
       items: [
+        { name: t('navigation.chat'), href: '/chat', icon: MessageSquare, iconClass: 'text-fern' },
         { name: t('navigation.notebooks'), href: '/notebooks', icon: Book, iconClass: 'text-teal' },
         { name: t('navigation.askAndSearch'), href: '/search', icon: Search, iconClass: undefined },
       ],

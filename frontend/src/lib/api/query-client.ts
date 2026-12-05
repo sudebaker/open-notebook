@@ -39,4 +39,10 @@ export const QUERY_KEYS = {
   // Deep research (web search → candidates → import). Keyed by the search
   // job id returned by POST /api/research/search.
   researchCandidates: (jobId: string) => ['research', 'candidates', jobId] as const,
+  conversations: (params?: Record<string, unknown>) =>
+    ['conversations', params ?? {}] as const,
+  sharedConversations: ['conversations', 'shared'] as const,
+  conversation: (id: string) => ['conversations', id] as const,
+  conversationMessages: (id: string) => ['conversations', id, 'messages'] as const,
+  conversationMcpTools: (id: string) => ['conversations', id, 'mcp-tools'] as const,
 }

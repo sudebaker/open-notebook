@@ -4,6 +4,7 @@ export interface Model {
   provider: string
   type: 'language' | 'embedding' | 'text_to_speech' | 'speech_to_text'
   credential?: string | null
+  supports_vision?: boolean
   created: string
   updated: string
 }
@@ -13,6 +14,11 @@ export interface CreateModelRequest {
   provider: string
   type: 'language' | 'embedding' | 'text_to_speech' | 'speech_to_text'
   credential?: string
+  supports_vision?: boolean
+}
+
+export interface UpdateModelRequest {
+  supports_vision?: boolean
 }
 
 export interface ModelDefaults {
@@ -23,6 +29,7 @@ export interface ModelDefaults {
   default_speech_to_text_model?: string | null
   default_embedding_model?: string | null
   default_tools_model?: string | null
+  default_vision_model?: string | null
 }
 
 export interface ProviderAvailability {

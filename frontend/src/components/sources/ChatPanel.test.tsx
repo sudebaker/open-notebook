@@ -18,7 +18,22 @@ vi.mock('@/lib/hooks/use-models', () => ({
 
 // Keep the message-content deps light for this composer-focused test.
 vi.mock('@/components/sources/MessageActions', () => ({
-  MessageActions: () => null,
+  MessageActions: ({
+    onEdit,
+    onRegenerate,
+  }: {
+    onEdit?: () => void
+    onRegenerate?: () => void
+  }) => (
+    <div>
+      {onEdit && (
+        <button aria-label="chat.editMessage" onClick={onEdit} />
+      )}
+      {onRegenerate && (
+        <button aria-label="chat.regenerate" onClick={onRegenerate} />
+      )}
+    </div>
+  ),
 }))
 
 describe('ChatPanel composer', () => {
@@ -193,8 +208,7 @@ describe('ChatPanel composer', () => {
   })
 })
 
-describe('ChatPanel sessions button', () => {
-  beforeEach(() => {
+describe('ChatPanel sessions button', () => {  beforeEach(() => {
     window.HTMLElement.prototype.scrollIntoView = vi.fn()
   })
 
@@ -216,5 +230,103 @@ describe('ChatPanel sessions button', () => {
 
     rerender(<ChatPanel {...props} isStreaming={true} />)
     expect(sessionsButton).toBeDisabled()
+  })
+})
+
+describe('ChatPanel shared workspace extensions', () => {
+  beforeEach(() => {
+    window.HTMLElement.prototype.scrollIntoView = vi.fn()
+  })
+
+  const baseProps = {
+    messages: [],
+    isStreaming: false,
+    contextIndicators: null,
+    onSendMessage: vi.fn().mockResolvedValue(true),
+  }
+
+  it('lists attachments with processing state and removes them', () => {
+    const onRemoveAttachment = vi.fn()
+    render(
+      <ChatPanel
+        {...baseProps}
+        attachments={[
+          {
+            id: 'chat_attachment:1',
+            source_id: 'source:1',
+            kind: 'file',
+            mode: 'text',
+            title: 'report.pdf',
+            status: 'running',
+          },
+        ]}
+        onRemoveAttachment={onRemoveAttachment}
+      />
+    )
+
+    expect(screen.getByText('report.pdf')).toBeInTheDocument()
+    expect(screen.getByText('common.processing')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /common.remove/ }))
+    expect(onRemoveAttachment).toHaveBeenCalledWith('chat_attachment:1')
+  })
+
+  it('renders a pending MCP call with approve and reject actions', () => {
+    const onToolDecision = vi.fn()
+    render(
+      <ChatPanel
+        {...baseProps}
+        toolCall={{
+          id: 'chat_tool_call:1',
+          tool: 'web_scraper',
+          arguments: { url: 'https://example.com' },
+          status: 'pending',
+        }}
+        onToolDecision={onToolDecision}
+      />
+    )
+
+    expect(screen.getByText('chat.mcpApprovalTitle')).toBeInTheDocument()
+    expect(screen.getByText('web_scraper')).toBeInTheDocument()
+    expect(screen.getByText(/example.com/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /chat.approveTool/ }))
+    expect(onToolDecision).toHaveBeenCalledWith('chat_tool_call:1', true)
+
+    fireEvent.click(screen.getByRole('button', { name: /chat.rejectTool/ }))
+    expect(onToolDecision).toHaveBeenCalledWith('chat_tool_call:1', false)
+  })
+
+  it('hides the composer and shows a read-only notice for shared conversations', () => {
+    render(<ChatPanel {...baseProps} readOnly />)
+
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.getByText('chat.sharedReadOnly')).toBeInTheDocument()
+  })
+
+  it('offers edit on the latest human turn and regenerate on the latest AI turn', () => {
+    const onEditMessage = vi.fn()
+    const onRegenerateMessage = vi.fn()
+    render(
+      <ChatPanel
+        {...baseProps}
+        messages={[
+          { id: 'm1', type: 'human', content: 'question' },
+          { id: 'm2', type: 'ai', content: 'answer' },
+        ]}
+        onEditMessage={onEditMessage}
+        onRegenerateMessage={onRegenerateMessage}
+      />
+    )
+
+    expect(screen.getAllByRole('button', { name: 'chat.editMessage' })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'chat.editMessage' }))
+    expect(onEditMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'm1' })
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'chat.regenerate' }))
+    expect(onRegenerateMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'm2' })
+    )
   })
 })

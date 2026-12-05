@@ -1,11 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import React from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { useSearchParams } from 'next/navigation'
 import SearchPage from './page'
+import { ConversationWorkspace } from '@/components/conversations/ConversationWorkspace'
+import { useNotebooks } from '@/lib/hooks/use-notebooks'
+import { useNotebookSources } from '@/lib/hooks/use-sources'
+import { useNotes } from '@/lib/hooks/use-notes'
+import { useAsk } from '@/lib/hooks/use-ask'
 import { useSearch } from '@/lib/hooks/use-search'
 import { useModalManager } from '@/lib/hooks/use-modal-manager'
-import { useModelDefaults } from '@/lib/hooks/use-models'
-import { useAsk } from '@/lib/hooks/use-ask'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -17,120 +21,128 @@ vi.mock('@/components/layout/AppShell', () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
 
-vi.mock('@/components/search/NotebookScopeSelector', () => ({
-  NotebookScopeSelector: () => null,
-}))
-
-vi.mock('@/components/search/StreamingResponse', () => ({
-  StreamingResponse: () => null,
-}))
-
-// Stands in for the dialog: exposes its initial values and a button that saves custom models
-vi.mock('@/components/search/AdvancedModelsDialog', () => ({
-  AdvancedModelsDialog: ({
-    defaultModels,
-    onSave,
-  }: {
-    defaultModels: { strategy: string; answer: string; finalAnswer: string }
-    onSave: (models: { strategy: string; answer: string; finalAnswer: string }) => void
+vi.mock('@/components/conversations/ConversationWorkspace', () => ({
+  ConversationWorkspace: vi.fn((props: {
+    mode: string
+    notebookId?: string
+    contextConfig?: unknown
   }) => (
-    <div>
-      <span data-testid="advanced-defaults">{JSON.stringify(defaultModels)}</span>
-      <button
-        onClick={() => onSave({ strategy: 'model:custom-s', answer: 'model:custom-a', finalAnswer: 'model:custom-f' })}
-      >
-        save custom models
-      </button>
+    <div data-testid="rag-workspace">
+      {props.mode}:{props.notebookId ?? 'none'}
     </div>
-  ),
+  )),
 }))
 
-vi.mock('@/components/search/SaveToNotebooksDialog', () => ({
-  SaveToNotebooksDialog: () => null,
+vi.mock('@/components/search/NotebookScopeSelector', () => ({
+  NotebookScopeSelector: () => <div data-testid="notebook-scope" />,
 }))
 
 vi.mock('@/lib/hooks/use-search', () => ({
   useSearch: vi.fn(),
 }))
-
-vi.mock('@/lib/hooks/use-ask', () => ({
-  useAsk: vi.fn(),
-}))
-
 vi.mock('@/lib/hooks/use-models', () => ({
-  useModelDefaults: vi.fn(),
-  useModels: () => ({
-    data: [
-      { id: 'model:chat', name: 'chat-model' },
-      { id: 'model:tools', name: 'tools-model' },
-    ],
+  useModelDefaults: () => ({
+    data: { default_embedding_model: 'model:embed' },
     isLoading: false,
   }),
 }))
-
 vi.mock('@/lib/hooks/use-modal-manager', () => ({
   useModalManager: vi.fn(),
 }))
+vi.mock('@/lib/hooks/use-notebooks')
+vi.mock('@/lib/hooks/use-sources')
+vi.mock('@/lib/hooks/use-notes')
+vi.mock('@/lib/hooks/use-ask', () => ({ useAsk: vi.fn() }))
 
+const mockUseSearchParams = vi.mocked(useSearchParams)
 const mockUseSearch = vi.mocked(useSearch)
 const mockUseModalManager = vi.mocked(useModalManager)
-const mockUseModelDefaults = vi.mocked(useModelDefaults)
-const mockUseSearchParams = vi.mocked(useSearchParams)
-const mockUseAsk = vi.mocked(useAsk)
-const openModal = vi.fn()
-const sendAsk = vi.fn()
 
-function mockModelDefaults(defaults: { default_chat_model: string; default_tools_model?: string | null }) {
-  mockUseModelDefaults.mockReturnValue({
-    data: { default_embedding_model: 'model:embedding', ...defaults },
-    isLoading: false,
-  } as unknown as ReturnType<typeof useModelDefaults>)
+function searchMutation(data?: unknown) {
+  return {
+    mutate: vi.fn(),
+    isPending: false,
+    data,
+  }
 }
 
-function askQuestion() {
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'What is new?' } })
-  fireEvent.click(screen.getByRole('button', { name: 'searchPage.ask' }))
-}
-
-describe('SearchPage', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockUseSearchParams.mockReturnValue(
-      new URLSearchParams('mode=search') as ReturnType<typeof useSearchParams>,
-    )
-    mockUseModelDefaults.mockReturnValue({
-      data: undefined,
-      isLoading: false,
-    } as ReturnType<typeof useModelDefaults>)
-    mockUseAsk.mockReturnValue({
-      sendAsk,
-      isStreaming: false,
-      strategy: null,
-      answers: [],
-      finalAnswer: null,
-      error: null,
-      reset: vi.fn(),
-    })
-    mockUseSearch.mockReturnValue({
-      data: {
-        results: [{
+function searchResult() {
+  return {
+    data: {
+      results: [
+        {
           id: 'source_insight:matched-insight',
           parent_id: 'source:parent-source',
           title: 'Matched insight',
           final_score: 0.9,
           created: '2026-01-01T00:00:00Z',
           updated: '2026-01-01T00:00:00Z',
-        }],
-        total_count: 1,
-        search_type: 'text',
-      },
-      isPending: false,
-      mutate: vi.fn(),
-    } as unknown as ReturnType<typeof useSearch>)
-    mockUseModalManager.mockReturnValue({ openModal } as unknown as ReturnType<typeof useModalManager>)
+        },
+      ],
+      total_count: 1,
+      search_type: 'text',
+    },
+    isPending: false,
+    mutate: vi.fn(),
+  }
+}
+
+describe('SearchPage', () => {
+  const openModal = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockUseSearchParams.mockReturnValue(
+      new URLSearchParams('') as ReturnType<typeof useSearchParams>
+    )
+    mockUseSearch.mockReturnValue(
+      searchMutation() as unknown as ReturnType<typeof useSearch>
+    )
+    mockUseModalManager.mockReturnValue({
+      openModal,
+    } as unknown as ReturnType<typeof useModalManager>)
+    vi.mocked(useNotebooks).mockReturnValue({
+      data: [{ id: 'notebook:1', name: 'Research' }],
+    } as unknown as ReturnType<typeof useNotebooks>)
+    vi.mocked(useNotebookSources).mockReturnValue({
+      sources: [
+        {
+          id: 'source:1',
+          title: 'Paper',
+          insights_count: 0,
+          embedded: true,
+          embedded_chunks: 1,
+          created: '2026-12-05T00:00:00Z',
+          updated: '2026-12-05T00:00:00Z',
+          asset: null,
+        },
+      ],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useNotebookSources>)
+    vi.mocked(useNotes).mockReturnValue({
+      data: [
+        {
+          id: 'note:1',
+          title: 'Note',
+          content: 'text',
+          note_type: 'human',
+          created: '2026-12-05T00:00:00Z',
+          updated: '2026-12-05T00:00:00Z',
+        },
+      ],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useNotes>)
+    vi.mocked(useAsk).mockReturnValue({} as ReturnType<typeof useAsk>)
   })
 
   it('opens the record that matched instead of its parent source', () => {
+    mockUseSearchParams.mockReturnValue(
+      new URLSearchParams('mode=search') as ReturnType<typeof useSearchParams>
+    )
+    mockUseSearch.mockReturnValue(
+      searchResult() as unknown as ReturnType<typeof useSearch>
+    )
+
     render(<SearchPage />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Matched insight' }))
@@ -138,138 +150,58 @@ describe('SearchPage', () => {
     expect(openModal).toHaveBeenCalledWith('insight', 'matched-insight')
   })
 
-  it.each([undefined, null, 'model:embedding'])(
-    'shows the Ask shortcut hint only with an embedding model (%s)',
-    (embeddingModel) => {
-      mockUseSearchParams.mockReturnValue(
-        new URLSearchParams('mode=ask') as ReturnType<typeof useSearchParams>,
+  it('auto-runs a search from URL parameters', async () => {
+    mockUseSearchParams.mockReturnValue(
+      new URLSearchParams('mode=search&q=budget') as ReturnType<typeof useSearchParams>
+    )
+    const mutate = vi.fn()
+    mockUseSearch.mockReturnValue({
+      mutate,
+      isPending: false,
+      data: undefined,
+    } as unknown as ReturnType<typeof useSearch>)
+
+    render(<SearchPage />)
+
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith(
+        expect.objectContaining({ query: 'budget', type: 'text', limit: 100 })
       )
-      mockUseModelDefaults.mockReturnValue({
-        data: {
-          default_chat_model: 'model:chat',
-          default_embedding_model: embeddingModel,
-        },
-        isLoading: false,
-      } as ReturnType<typeof useModelDefaults>)
-
-      render(<SearchPage />)
-
-      if (embeddingModel) {
-        expect(screen.getByText('searchPage.pressToSubmit')).toBeInTheDocument()
-        expect(screen.queryByText('searchPage.noEmbeddingModel')).not.toBeInTheDocument()
-      } else {
-        expect(screen.queryByText('searchPage.pressToSubmit')).not.toBeInTheDocument()
-        expect(screen.getByText('searchPage.noEmbeddingModel')).toBeInTheDocument()
-      }
-    },
-  )
-
-  describe.each([
-    { name: 'Ctrl+Enter', modifiers: { ctrlKey: true } },
-    { name: 'Cmd+Enter', modifiers: { metaKey: true } },
-  ])('$name', ({ modifiers }) => {
-    it.each([undefined, null, '', 'model:embedding'])(
-      'submits only with an embedding model (%s)',
-      (embeddingModel) => {
-        mockUseSearchParams.mockReturnValue(
-          new URLSearchParams('mode=ask') as ReturnType<typeof useSearchParams>,
-        )
-        mockUseModelDefaults.mockReturnValue({
-          data: {
-            default_chat_model: 'model:chat',
-            default_embedding_model: embeddingModel,
-          },
-          isLoading: false,
-        } as ReturnType<typeof useModelDefaults>)
-
-        render(<SearchPage />)
-
-        const question = 'What is in this notebook?'
-        const input = screen.getByRole('textbox', { name: 'common.accessibility.enterQuestion' })
-        fireEvent.change(input, { target: { value: question } })
-        fireEvent.keyDown(input, { key: 'Enter', ...modifiers })
-
-        if (embeddingModel) {
-          expect(sendAsk).toHaveBeenCalledTimes(1)
-          expect(sendAsk).toHaveBeenCalledWith(
-            question,
-            { strategy: 'model:chat', answer: 'model:chat', finalAnswer: 'model:chat' },
-            { notebookIds: [] },
-          )
-        } else {
-          expect(sendAsk).not.toHaveBeenCalled()
-        }
-      },
     )
   })
 
-  describe('Ask default models', () => {
-    beforeEach(() => {
-      mockUseSearchParams.mockReturnValue(
-        new URLSearchParams('mode=ask') as ReturnType<typeof useSearchParams>,
-      )
+  it('has RAG and Search tabs and no longer calls the old Ask hook', () => {
+    render(<SearchPage />)
+
+    expect(screen.getByRole('tab', { name: /chat.modeRag/ })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /searchPage.search/ })).toBeInTheDocument()
+    expect(useAsk).not.toHaveBeenCalled()
+  })
+
+  it('requires a notebook before rendering the RAG workspace', () => {
+    render(<SearchPage />)
+
+    expect(screen.queryByTestId('rag-workspace')).not.toBeInTheDocument()
+    expect(screen.getByText('chat.notebookRequired')).toBeInTheDocument()
+  })
+
+  it('passes the notebook and context config to the shared workspace', async () => {
+    render(<SearchPage />)
+
+    fireEvent.change(screen.getByLabelText('common.notebook'), {
+      target: { value: 'notebook:1' },
     })
 
-    it('uses the tools model for every stage when one is set', () => {
-      mockModelDefaults({ default_chat_model: 'model:chat', default_tools_model: 'model:tools' })
-      render(<SearchPage />)
+    expect(await screen.findByTestId('rag-workspace')).toHaveTextContent(
+      'rag:notebook:1'
+    )
 
-      askQuestion()
-
-      expect(sendAsk).toHaveBeenCalledWith(
-        'What is new?',
-        { strategy: 'model:tools', answer: 'model:tools', finalAnswer: 'model:tools' },
-        { notebookIds: [] }
-      )
-      expect(screen.getByText('searchPage.strategy: tools-model')).toBeInTheDocument()
-      expect(screen.getByText('searchPage.answer: tools-model')).toBeInTheDocument()
-      expect(screen.getByText('searchPage.final: tools-model')).toBeInTheDocument()
-      expect(JSON.parse(screen.getByTestId('advanced-defaults').textContent ?? '')).toEqual({
-        strategy: 'model:tools',
-        answer: 'model:tools',
-        finalAnswer: 'model:tools',
+    await waitFor(() => {
+      const props = vi.mocked(ConversationWorkspace).mock.calls.at(-1)?.[0]
+      expect(props?.contextConfig).toEqual({
+        sources: { 'source:1': 'full content' },
+        notes: { 'note:1': 'full content' },
       })
-    })
-
-    it('falls back to the chat model when no tools model is set', () => {
-      mockModelDefaults({ default_chat_model: 'model:chat', default_tools_model: null })
-      render(<SearchPage />)
-
-      askQuestion()
-
-      expect(sendAsk).toHaveBeenCalledWith(
-        'What is new?',
-        { strategy: 'model:chat', answer: 'model:chat', finalAnswer: 'model:chat' },
-        { notebookIds: [] }
-      )
-      expect(screen.getByText('searchPage.strategy: chat-model')).toBeInTheDocument()
-    })
-
-    it('runs on the tools model even when no chat model is set', () => {
-      mockModelDefaults({ default_chat_model: '', default_tools_model: 'model:tools' })
-      render(<SearchPage />)
-
-      askQuestion()
-
-      expect(sendAsk).toHaveBeenCalledWith(
-        'What is new?',
-        { strategy: 'model:tools', answer: 'model:tools', finalAnswer: 'model:tools' },
-        { notebookIds: [] }
-      )
-    })
-
-    it('lets models picked in Advanced override the defaults', () => {
-      mockModelDefaults({ default_chat_model: 'model:chat', default_tools_model: 'model:tools' })
-      render(<SearchPage />)
-
-      fireEvent.click(screen.getByRole('button', { name: 'save custom models' }))
-      askQuestion()
-
-      expect(sendAsk).toHaveBeenCalledWith(
-        'What is new?',
-        { strategy: 'model:custom-s', answer: 'model:custom-a', finalAnswer: 'model:custom-f' },
-        { notebookIds: [] }
-      )
     })
   })
 })

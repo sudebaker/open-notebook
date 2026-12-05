@@ -121,6 +121,13 @@ Any signed-in user can change their own password from the sidebar user menu. The
 
 Infrastructure writes answer `403` for a member even if the UI is bypassed. Records the caller cannot see answer `404`, never `403`.
 
+### Shared conversations and MCP approvals
+
+- **Sharing is read-only and per conversation.** `POST /api/conversations/{id}/share` grants one named account access to the conversation's messages and metadata. A recipient can read and export that conversation, but cannot send, edit, regenerate, rename, delete or re-share it, and the grant never exposes the owner's notebook, sources, notes or attachments.
+- **Sharing by exact username.** There is no user directory endpoint; the owner must type the recipient's exact username. Unknown usernames answer `404`, self-sharing and duplicate grants are rejected without creating a second row.
+- **MCP follows the owner boundary.** A pending `chat_tool_call` is visible and decidable only by the conversation owner. A different user, a shared recipient, a non-pending call or a call that belongs to another session answers `404`/`400`, and no tool runs without an explicit approval. RAG conversations never invoke MCP tools.
+- **Attachments are ownership-checked.** Attaching a foreign or missing source answers `404` and creates no row. Detaching a conversation attachment removes only the link, never the source.
+
 ### Upgrading from the shared password
 
 `OPEN_NOTEBOOK_PASSWORD` and `OPEN_NOTEBOOK_PASSWORD_FILE` are removed. This is a **breaking change**:

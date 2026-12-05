@@ -26,10 +26,10 @@ SurrealDB ───────── :8000 ◄───────────
 ```
 
 - **Frontend** (`frontend/`): Next.js 16 App Router, React 19, TypeScript, TanStack Query, Zustand, Tailwind 4, i18next. It talks only to the API. A fresh install shows the setup screen (one-time token from the API log); afterwards a username/password login stores the opaque session token under `auth-storage` and sends it as a Bearer header. Members see an explanatory card on admin-only pages, and the API enforces the role regardless.
-- **API** (`api/`): FastAPI. On startup it waits for SurrealDB and runs pending migrations. It serves CRUD, chat and Ask synchronously (chat and Ask call LangGraph directly) and hands long-running work to the worker.
+- **API** (`api/`): FastAPI. On startup it waits for SurrealDB and runs pending migrations. It serves CRUD, the streaming conversation runtime for global chat and RAG, and the legacy chat/Ask endpoints (which still call LangGraph directly), and hands long-running work to the worker.
 - **Worker** (`commands/`): [surreal-commands](https://github.com/lfnovo/surreal-commands) reads jobs from SurrealDB and runs the functions registered with `@command`. Without it, source processing, embeddings and podcasts never run ([ADR-004](decisions/ADR-004-background-workers.md)).
 - **SurrealDB** (v2): documents, graph edges, full-text (BM25) and vector search in one database ([ADR-001](decisions/ADR-001-surrealdb.md)).
-- **Chat history** is not in SurrealDB: LangGraph's `SqliteSaver` keeps it in `./data/sqlite-db/checkpoints.sqlite` (`LANGGRAPH_CHECKPOINT_FILE` in `open_notebook/config.py`, a constant). Uploads go to `./data/uploads/` and podcast audio to `./data/podcasts/`.
+- **Chat history**: model/RAG conversations store messages relationally in SurrealDB; source chat and the legacy notebook graph keep LangGraph's `SqliteSaver` checkpoints in `./data/sqlite-db/checkpoints.sqlite` (`LANGGRAPH_CHECKPOINT_FILE` in `open_notebook/config.py`, a constant), and a notebook session is lazily copied into relational history once ([ADR-016](decisions/ADR-016-conversation-runtime.md)). Uploads go to `./data/uploads/` and podcast audio to `./data/podcasts/`.
 
 The Docker image runs the API, worker and frontend under supervisord (`supervisord.conf`); the `-single` image also runs SurrealDB.
 
@@ -64,7 +64,11 @@ Defined by the migrations in `open_notebook/database/migrations/` (read them for
 | `source_insight` | Transformation output for a source: `source`, `insight_type`, `content`, `embedding` |
 | `note` | Title, content, `note_type`, `embedding` |
 | `notebook_url` | Per-notebook seen-URL cache: `url`, outcome (`fetched`/`empty`/`failed`/`imported`), optional `source` (migration 34) |
-| `chat_session` | Session metadata only; messages live in the SQLite checkpoint, keyed by session id |
+| `chat_session` | Conversation metadata: title, mode (`model` \| `rag`), system prompt, folder, pin, MCP selection, owner. Legacy source/notebook sessions keep `mode = NONE` |
+| `chat_message` | Relational message: session, type (`human` \| `ai` \| `tool`), content, status, model, citations |
+| `chat_attachment` | Source linked to a conversation (and optionally a message): kind (`image` \| `file`), mode (`vision` \| `text`) |
+| `chat_share` | Read-only grant: session, owner, `shared_with` user (unique per session/recipient) |
+| `chat_tool_call` | Pending/approved/rejected MCP call: tool, arguments, status, result/error |
 | `transformation` | Prompt-based transformations: `name`, `title`, `prompt`, `apply_default`, optional `model_id` |
 | `model` | A configured model: `provider`, `name`, `type`, optional `credential` link |
 | `credential` | Provider credentials, API key encrypted ([credentials.md](credentials.md)) |
@@ -78,6 +82,14 @@ Relationships are graph edges, not foreign keys:
 - `reference`: source → notebook (a source can be in several notebooks)
 - `artifact`: note → notebook
 - `refers_to`: chat session → notebook or source
+- `chat_share`: conversation → recipient user (read-only access, never notebook/source access)
+
+## Chat and RAG
+
+- **Chat** (`/chat`) is a global, model-only conversation. It streams through `api/conversation_runtime.py`, keeps relational history, and supports folders, pinning, Markdown export, edit/regenerate of the last turn and read-only sharing by exact username.
+- **RAG** (`/search` RAG tab and a notebook's Chat tab) is the same runtime with `mode = "rag"`. A notebook is mandatory; `open_notebook/utils/rag_context.py` merges automatic vector search with the manual source/note context selection and returns citations for the ids actually supplied.
+- **MCP** tools are available only in model chat, only when `mcp_enabled` and only for the selected `mcp_tools`. The runtime pauses on `tool_approval_required`; nothing executes until the owner approves the pending `chat_tool_call`.
+- Source-level chat is unchanged. `/api/search/ask` and the legacy `/api/chat/*` routes remain for API compatibility.
 
 Search is two SurrealDB functions, `fn::text_search` (BM25 over titles, full text, chunks, insights and notes) and `fn::vector_search` (over the stored embeddings).
 

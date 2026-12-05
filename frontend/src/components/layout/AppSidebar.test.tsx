@@ -45,6 +45,8 @@ describe('AppSidebar', () => {
     expect(screen.getByText('common.appName')).toBeDefined()
     expect(screen.getByText('navigation.sources')).toBeDefined()
     expect(screen.getByText('navigation.notebooks')).toBeDefined()
+    expect(screen.getByText('navigation.chat')).toBeDefined()
+    expect(screen.getByText('navigation.askAndSearch')).toBeDefined()
   })
 
   it('uses consistent spacing for expanded footer actions', () => {

@@ -295,6 +295,152 @@ export interface BuildContextResponse {
   char_count: number
 }
 
+// Conversation types (global model chat and notebook-scoped RAG)
+// Mirrors api/conversation_service.py and api/routers/conversations.py.
+
+export type ConversationMode = 'model' | 'rag'
+
+export interface Conversation {
+  id: string
+  title: string
+  mode: ConversationMode | null
+  notebook_id?: string | null
+  created: string
+  updated: string
+  message_count: number
+  model_override?: string | null
+  system_prompt?: string | null
+  folder?: string | null
+  pinned: boolean
+  mcp_enabled: boolean
+  mcp_tools: string[]
+  /** True when the conversation was shared with the signed-in user. */
+  shared: boolean
+}
+
+export interface ConversationCitation {
+  id: string
+  title?: string | null
+  similarity?: number | null
+  [key: string]: unknown
+}
+
+export interface ConversationAttachment {
+  id: string
+  source_id: string
+  kind: 'image' | 'file' | string
+  mode: 'vision' | 'text' | string
+  /** Client-side display metadata, not part of the API response. */
+  title?: string | null
+  status?: string | null
+  progress?: number | null
+}
+
+export type ConversationToolCallStatus =
+  | 'pending'
+  | 'running'
+  | 'completed'
+  | 'rejected'
+  | 'error'
+
+export interface ConversationToolCall {
+  id: string
+  session?: string | null
+  message?: string | null
+  tool: string
+  arguments: Record<string, unknown>
+  status: ConversationToolCallStatus
+  result?: string | null
+  error?: string | null
+  created?: string | null
+  updated?: string | null
+}
+
+export interface ConversationMessage {
+  id: string
+  type: 'human' | 'ai' | 'tool'
+  content: string
+  status: 'complete' | 'error'
+  model?: string | null
+  citations: ConversationCitation[]
+  attachments: ConversationAttachment[]
+  created?: string | null
+}
+
+export interface ConversationContextConfig {
+  sources: Record<string, string>
+  notes: Record<string, string>
+}
+
+export interface CreateConversationRequest {
+  mode: ConversationMode
+  notebook_id?: string
+  title?: string
+  model_override?: string | null
+  system_prompt?: string | null
+  folder?: string | null
+  pinned?: boolean
+  mcp_enabled?: boolean
+  mcp_tools?: string[]
+}
+
+export interface UpdateConversationRequest {
+  title?: string
+  model_override?: string | null
+  system_prompt?: string | null
+  folder?: string | null
+  pinned?: boolean
+  mcp_enabled?: boolean
+  mcp_tools?: string[]
+}
+
+export interface ListConversationsParams {
+  mode?: ConversationMode
+  notebook_id?: string
+  q?: string
+  folder?: string
+  pinned?: boolean
+  shared?: boolean
+}
+
+export interface SendConversationMessageRequest {
+  content: string
+  attachment_ids?: string[]
+  context_config?: ConversationContextConfig
+}
+
+export interface RegenerateConversationRequest {
+  message_id: string
+  content?: string
+}
+
+export interface McpToolDefinition {
+  name: string
+  description?: string | null
+  input_schema: Record<string, unknown>
+}
+
+export interface ConversationShareResult {
+  shared_with: string
+}
+
+export type ConversationStreamEvent =
+  | { type: 'user_message'; id: string; content: string }
+  | { type: 'token'; content: string }
+  | { type: 'citations'; citations: ConversationCitation[] }
+  | { type: 'message_complete'; id: string; model?: string | null }
+  | { type: 'tool_approval_required'; tool_call: ConversationToolCall }
+  | {
+      type: 'tool_result'
+      call_id?: string
+      status?: string
+      result?: string | null
+      structured?: unknown
+    }
+  | { type: 'vision_fallback'; mode?: string; message?: string }
+  | { type: 'error'; message: string }
+  | { type: 'complete' }
+
 export interface RecentlyViewedResponse {
   type: 'notebook' | 'source'
   id: string

@@ -6,7 +6,6 @@ import { useTranslation } from '@/lib/hooks/use-translation'
 import { AppShell } from '@/components/layout/AppShell'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
@@ -14,16 +13,23 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Search, ChevronDown, AlertCircle, Settings, Save, MessageCircleQuestion } from 'lucide-react'
+import { Search, ChevronDown, AlertCircle, MessageCircle } from 'lucide-react'
 import { useSearch } from '@/lib/hooks/use-search'
-import { useAsk } from '@/lib/hooks/use-ask'
-import { useModelDefaults, useModels } from '@/lib/hooks/use-models'
+import { useModelDefaults } from '@/lib/hooks/use-models'
 import { useModalManager } from '@/lib/hooks/use-modal-manager'
+import { useNotebookSources } from '@/lib/hooks/use-sources'
+import { useNotes } from '@/lib/hooks/use-notes'
+import { useNotebooks } from '@/lib/hooks/use-notebooks'
 import { LoadingSpinner } from '@/components/common/LoadingSpinner'
-import { StreamingResponse } from '@/components/search/StreamingResponse'
-import { AdvancedModelsDialog } from '@/components/search/AdvancedModelsDialog'
-import { SaveToNotebooksDialog } from '@/components/search/SaveToNotebooksDialog'
 import { NotebookScopeSelector } from '@/components/search/NotebookScopeSelector'
+import { ConversationWorkspace } from '@/components/conversations/ConversationWorkspace'
+import { ContextToggle } from '@/components/common/ContextToggle'
+import {
+  computeNoteSelections,
+  computeSourceSelections,
+} from '@/lib/utils/source-context'
+import { buildConversationContextConfig } from '@/lib/utils/conversation-context'
+import type { ContextSelections } from '@/lib/types/notebook-context'
 
 export default function SearchPage() {
   const { t } = useTranslation()
@@ -31,11 +37,11 @@ export default function SearchPage() {
   const searchParams = useSearchParams()
   const urlQuery = searchParams?.get('q') || ''
   const rawMode = searchParams?.get('mode')
-  const urlMode = rawMode === 'search' ? 'search' : 'ask'
+  const urlMode = rawMode === 'search' ? 'search' : 'rag'
 
   // Tab state (controlled)
-  const [activeTab, setActiveTab] = useState<'ask' | 'search'>(
-    urlMode === 'search' ? 'search' : 'ask'
+  const [activeTab, setActiveTab] = useState<'rag' | 'search'>(
+    urlMode === 'search' ? 'search' : 'rag'
   )
 
   // Search state
@@ -44,46 +50,24 @@ export default function SearchPage() {
   const [searchSources, setSearchSources] = useState(true)
   const [searchNotes, setSearchNotes] = useState(true)
 
-  // Notebook scope shared by Ask and Search; empty = whole knowledge base (#574, #87)
+  // Notebook scope shared by RAG (single notebook) and Search (multi, #574, #87)
   const [scopeNotebookIds, setScopeNotebookIds] = useState<string[]>([])
-
-  // Ask state
-  const [askQuestion, setAskQuestion] = useState(urlMode === 'ask' ? urlQuery : '')
-
-  // Advanced models dialog
-  const [showAdvancedModels, setShowAdvancedModels] = useState(false)
-  const [customModels, setCustomModels] = useState<{
-    strategy: string
-    answer: string
-    finalAnswer: string
-  } | null>(null)
-
-  // Save to notebooks dialog
-  const [showSaveDialog, setShowSaveDialog] = useState(false)
+  const [ragNotebookId, setRagNotebookId] = useState('')
+  const [ragDraft, setRagDraft] = useState(urlMode === 'rag' ? urlQuery : '')
+  const [ragContextSelections, setRagContextSelections] = useState<ContextSelections>({
+    sources: {},
+    notes: {},
+  })
 
   // Hooks
   const searchMutation = useSearch()
-  const ask = useAsk()
   const { data: modelDefaults, isLoading: modelsLoading } = useModelDefaults()
-  const { data: availableModels } = useModels()
   const { openModal } = useModalManager()
-
-  const modelNameById = useMemo(() => {
-    if (!availableModels) {
-      return new Map<string, string>()
-    }
-    return new Map(availableModels.map((model) => [model.id, model.name]))
-  }, [availableModels])
-
-  const resolveModelName = (id?: string | null) => {
-    if (!id) return t('searchPage.notSet')
-    return modelNameById.get(id) ?? id
-  }
+  const { data: notebooks = [] } = useNotebooks(false)
+  const ragSourcesQuery = useNotebookSources(ragNotebookId)
+  const ragNotesQuery = useNotes(ragNotebookId)
 
   const hasEmbeddingModel = !!modelDefaults?.default_embedding_model
-
-  // Ask runs on the tools model; like the backend, fall back to the chat model when none is set
-  const defaultAskModel = modelDefaults?.default_tools_model || modelDefaults?.default_chat_model || ''
 
   // Track if we've already auto-triggered from URL params
   const hasAutoTriggeredRef = useRef(false)
@@ -109,55 +93,60 @@ export default function SearchPage() {
     }
   }
 
-  const handleAsk = useCallback(() => {
-    if (!askQuestion.trim() || !defaultAskModel) return
-
-    const models = customModels || {
-      strategy: defaultAskModel,
-      answer: defaultAskModel,
-      finalAnswer: defaultAskModel
-    }
-
-    ask.sendAsk(askQuestion, models, { notebookIds: scopeNotebookIds })
-  }, [askQuestion, defaultAskModel, customModels, scopeNotebookIds, ask])
-
-  // Auto-trigger search/ask when arriving with URL params
+  // Seed the RAG context selections when the notebook's sources/notes load.
   useEffect(() => {
-    // Skip if already triggered or no query
-    if (hasAutoTriggeredRef.current || !urlQuery) return
+    setRagContextSelections((previous) => ({
+      sources: computeSourceSelections(
+        previous.sources,
+        ragSourcesQuery.sources,
+        'include'
+      ),
+      notes: computeNoteSelections(previous.notes, ragNotesQuery.data ?? [], 'include'),
+    }))
+  }, [ragSourcesQuery.sources, ragNotesQuery.data])
 
-    // Wait for models to load before triggering ask
-    if (urlMode === 'ask' && modelsLoading) return
+  const ragContextConfig = useMemo(
+    () =>
+      buildConversationContextConfig(
+        ragSourcesQuery.sources,
+        ragNotesQuery.data ?? [],
+        ragContextSelections
+      ),
+    [ragSourcesQuery.sources, ragNotesQuery.data, ragContextSelections]
+  )
+
+  // Auto-trigger search when arriving with URL params. RAG only prefills the
+  // draft: it requires an explicit notebook and a send.
+  useEffect(() => {
+    if (hasAutoTriggeredRef.current || !urlQuery) return
+    if (urlMode === 'search' && modelsLoading) return
 
     if (urlMode === 'search') {
       handleSearch()
       hasAutoTriggeredRef.current = true
-    } else if (urlMode === 'ask' && defaultAskModel) {
-      handleAsk()
+    } else {
+      setRagDraft(urlQuery)
       hasAutoTriggeredRef.current = true
     }
-  }, [urlQuery, urlMode, modelsLoading, defaultAskModel, handleSearch, handleAsk])
+  }, [urlQuery, urlMode, modelsLoading, handleSearch])
 
   // Handle URL param changes while on page (e.g., from command palette again)
   useEffect(() => {
     const currentQ = searchParams?.get('q') || ''
     const rawCurrentMode = searchParams?.get('mode')
-    const currentMode = rawCurrentMode === 'search' ? 'search' : 'ask'
+    const currentMode = rawCurrentMode === 'search' ? 'search' : 'rag'
 
-    // Check if URL params have changed
     if (currentQ !== lastUrlParamsRef.current.q || currentMode !== lastUrlParamsRef.current.mode) {
       lastUrlParamsRef.current = { q: currentQ, mode: currentMode }
 
       if (currentQ) {
-        // Update state based on mode
         if (currentMode === 'search') {
           setSearchQuery(currentQ)
           setActiveTab('search')
-          // Reset trigger flag so we auto-trigger with new params
           hasAutoTriggeredRef.current = false
         } else {
-          setAskQuestion(currentQ)
-          setActiveTab('ask')
+          setRagDraft(currentQ)
+          setActiveTab('rag')
           hasAutoTriggeredRef.current = false
         }
       }
@@ -167,15 +156,15 @@ export default function SearchPage() {
   return (
     <AppShell>
       <div className="flex-1 overflow-y-auto p-4 md:p-6">
-        <h1 className="font-display text-xl md:text-2xl font-bold tracking-tight mb-4 md:mb-6">{t('searchPage.askAndSearch')}</h1>
+        <h1 className="font-display text-xl md:text-2xl font-bold tracking-tight mb-4 md:mb-6">{t('navigation.ragAndSearch')}</h1>
 
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'ask' | 'search')} className="w-full space-y-6">
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'rag' | 'search')} className="w-full space-y-6">
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('searchPage.chooseAMode')}</p>
             <TabsList aria-label={t('common.accessibility.searchKB')} className="w-full max-w-xl">
-              <TabsTrigger value="ask">
-                <MessageCircleQuestion className="h-4 w-4" />
-                {t('searchPage.askBeta')}
+              <TabsTrigger value="rag">
+                <MessageCircle className="h-4 w-4" />
+                {t('chat.modeRag')}
               </TabsTrigger>
               <TabsTrigger value="search">
                 <Search className="h-4 w-4" />
@@ -184,148 +173,108 @@ export default function SearchPage() {
             </TabsList>
           </div>
 
-          <TabsContent value="ask" className="mt-6">
+          <TabsContent value="rag" className="mt-6">
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg">{t('searchPage.askYourKb')}</CardTitle>
+                <CardTitle className="text-lg">{t('navigation.ragAndSearch')}</CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  {t('searchPage.askYourKbDesc')}
+                  {t('searchPage.ragDesc')}
                 </p>
               </CardHeader>
               <CardContent className="space-y-4">
-                {/* Question Input */}
                 <div className="space-y-2">
-                  <Label htmlFor="ask-question">{t('searchPage.question')}</Label>
-                  <Textarea
-                    id="ask-question"
-                    name="ask-question"
-                    placeholder={t('searchPage.enterQuestionPlaceholder')}
-                    value={askQuestion}
-                    onChange={(e) => setAskQuestion(e.target.value)}
-                    onKeyDown={(e) => {
-                      // Submit on Cmd/Ctrl+Enter
-                      if (
-                        hasEmbeddingModel &&
-                        (e.metaKey || e.ctrlKey) &&
-                        e.key === 'Enter' &&
-                        !ask.isStreaming &&
-                        askQuestion.trim()
-                      ) {
-                        e.preventDefault()
-                        handleAsk()
-                      }
-                    }}
-                    disabled={ask.isStreaming}
-                    rows={3}
-                    aria-label={t('common.accessibility.enterQuestion')}
-                  />
-                  {hasEmbeddingModel && (
-                    <p className="text-xs text-muted-foreground">{t('searchPage.pressToSubmit')}</p>
-                  )}
+                  <Label htmlFor="rag-notebook">{t('common.notebook')}</Label>
+                  <select
+                    id="rag-notebook"
+                    aria-label={t('common.notebook')}
+                    className="flex h-9 w-full max-w-md rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    value={ragNotebookId}
+                    onChange={(event) => setRagNotebookId(event.target.value)}
+                  >
+                    <option value="">{t('chat.notebookRequired')}</option>
+                    {notebooks.map((notebook) => (
+                      <option key={notebook.id} value={notebook.id}>
+                        {notebook.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                {/* Notebook scope */}
-                <NotebookScopeSelector
-                  selectedIds={scopeNotebookIds}
-                  onChange={setScopeNotebookIds}
-                  disabled={ask.isStreaming}
-                />
-
-                {/* Models Display */}
-                {!hasEmbeddingModel ? (
-                  <div className="flex items-center gap-2 p-3 text-sm text-warn bg-warn-tint rounded-md">
-                    <AlertCircle className="h-4 w-4" />
-                    <span>{t('searchPage.noEmbeddingModel')}</span>
-                  </div>
-                ) : (
+                {ragNotebookId && (
                   <>
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <Label className="text-xs text-muted-foreground">
-                          {customModels ? t('searchPage.usingCustomModels') : t('searchPage.usingDefaultModels')}
-                        </Label>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setShowAdvancedModels(true)}
-                          disabled={ask.isStreaming}
-                          className="h-auto py-1 px-2"
-                        >
-                          <Settings className="h-3 w-3 mr-1" />
-                          {t('searchPage.advanced')}
-                        </Button>
-                      </div>
-                      <div className="flex gap-2 text-xs flex-wrap">
-                        <Badge variant="secondary" className="font-mono text-[11px]">
-                          {t('searchPage.strategy')}: {resolveModelName(customModels?.strategy || defaultAskModel)}
-                        </Badge>
-                        <Badge variant="secondary" className="font-mono text-[11px]">
-                          {t('searchPage.answer')}: {resolveModelName(customModels?.answer || defaultAskModel)}
-                        </Badge>
-                        <Badge variant="secondary" className="font-mono text-[11px]">
-                          {t('searchPage.final')}: {resolveModelName(customModels?.finalAnswer || defaultAskModel)}
-                        </Badge>
+                    <div className="space-y-2 rounded-lg border p-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {t('searchPage.ragContext')}
+                      </p>
+                      <div className="max-h-52 space-y-1.5 overflow-y-auto">
+                        {ragSourcesQuery.isLoading || ragNotesQuery.isLoading ? (
+                          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <LoaderSpinner />
+                            {t('common.loading')}
+                          </p>
+                        ) : ragSourcesQuery.sources.length === 0 &&
+                          (ragNotesQuery.data?.length ?? 0) === 0 ? (
+                          <p className="text-xs text-muted-foreground">
+                            {t('searchPage.scopeNoNotebooks')}
+                          </p>
+                        ) : (
+                          <>
+                            {ragSourcesQuery.sources.map((source) => (
+                              <div
+                                key={source.id}
+                                className="flex items-center justify-between gap-2 rounded-md px-1 py-0.5 text-xs"
+                              >
+                                <span className="truncate">
+                                  {source.title || t('sources.untitledSource')}
+                                </span>
+                                <ContextToggle
+                                  mode={ragContextSelections.sources[source.id] ?? 'off'}
+                                  hasInsights={source.insights_count > 0}
+                                  onChange={(mode) =>
+                                    setRagContextSelections((previous) => ({
+                                      ...previous,
+                                      sources: { ...previous.sources, [source.id]: mode },
+                                    }))
+                                  }
+                                />
+                              </div>
+                            ))}
+                            {(ragNotesQuery.data ?? []).map((note) => (
+                              <div
+                                key={note.id}
+                                className="flex items-center justify-between gap-2 rounded-md px-1 py-0.5 text-xs"
+                              >
+                                <span className="truncate">
+                                  {note.title || t('sources.untitledNote')}
+                                </span>
+                                <ContextToggle
+                                  mode={ragContextSelections.notes[note.id] ?? 'off'}
+                                  onChange={(mode) =>
+                                    setRagContextSelections((previous) => ({
+                                      ...previous,
+                                      notes: {
+                                        ...previous.notes,
+                                        [note.id]: mode,
+                                      },
+                                    }))
+                                  }
+                                />
+                              </div>
+                            ))}
+                          </>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <Button
-                        onClick={handleAsk}
-                        disabled={ask.isStreaming || !askQuestion.trim()}
-                        className="w-full"
-                      >
-                        {ask.isStreaming ? (
-                          <>
-                            <LoadingSpinner size="sm" className="mr-2" />
-                            {t('searchPage.processing')}
-                          </>
-                        ) : (
-                          t('searchPage.ask')
-                        )}
-                      </Button>
-
-                      {ask.finalAnswer && (
-                        <Button
-                          variant="outline"
-                          onClick={() => setShowSaveDialog(true)}
-                          className="w-full"
-                        >
-                          <Save className="h-4 w-4 mr-2" />
-                          {t('searchPage.saveToNotebooks')}
-                        </Button>
-                      )}
+                    <div className="h-[62vh] min-h-[420px]">
+                      <ConversationWorkspace
+                        mode="rag"
+                        notebookId={ragNotebookId}
+                        contextConfig={ragContextConfig}
+                        initialInput={ragDraft}
+                      />
                     </div>
                   </>
-                )}
-
-                {/* Streaming Response */}
-                <StreamingResponse
-                  isStreaming={ask.isStreaming}
-                  strategy={ask.strategy}
-                  answers={ask.answers}
-                  finalAnswer={ask.finalAnswer}
-                />
-
-                {/* Advanced Models Dialog */}
-                <AdvancedModelsDialog
-                  open={showAdvancedModels}
-                  onOpenChange={setShowAdvancedModels}
-                  defaultModels={{
-                    strategy: customModels?.strategy || defaultAskModel,
-                    answer: customModels?.answer || defaultAskModel,
-                    finalAnswer: customModels?.finalAnswer || defaultAskModel
-                  }}
-                  onSave={setCustomModels}
-                />
-
-                {/* Save to Notebooks Dialog */}
-                {ask.finalAnswer && (
-                  <SaveToNotebooksDialog
-                    open={showSaveDialog}
-                    onOpenChange={setShowSaveDialog}
-                    question={askQuestion}
-                    answer={ask.finalAnswer}
-                  />
                 )}
               </CardContent>
             </Card>
@@ -530,4 +479,8 @@ export default function SearchPage() {
       </div>
     </AppShell>
   )
+}
+
+function LoaderSpinner() {
+  return <LoadingSpinner size="sm" />
 }
