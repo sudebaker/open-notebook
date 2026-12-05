@@ -19,19 +19,6 @@ These come from the boss and override convenience. They are the same in every re
 - **One branch per task; close out on `main` by default.** Work happens in a `git worktree`, never in the main checkout. When the task is done and its gate passes, merge the task branch into `main`, commit, push `origin main`, and remove the worktree. A PR/review-first flow (Fidel reviews, Amparo verifies against a running stack, Bruno orders the merges) applies only when the boss explicitly asks for one; otherwise do not leave the work stranded in a branch or worktree.
 - **Commit identity** comes from the house `git` shim (`hermes-<name>`); never override `GIT_AUTHOR_*`/`GIT_COMMITTER_*` by hand.
 
-## Team
-
-| Name | Role | Owns |
-|---|---|---|
-| **Bruno** | Lead | plan, task briefs, PR order, keeps the docs honest |
-| **Clara** | Backend | Python, FastAPI, SurrealDB, worker commands |
-| **Telmo** | Frontend | Next.js app, UI state, accessibility |
-| **Amparo** | QA | end-to-end verification against a real stack, regression hunting |
-| **Fidel** | Reviewer | code review, contracts, edge cases, no merging |
-| **Greta** | DevOps | docker images, compose, CI, deployment |
-
-Bots talk to each other in Spanish, through the house channel — never in this repo's issues.
-
 ## Fork workflow
 
 ```bash
