@@ -1,0 +1,70 @@
+-- Migration 35: conversation storage for the global chat and unified RAG.
+-- New messages are stored relationally so history, search, export, sharing,
+-- attachments and MCP approval survive independently of LangGraph checkpoints.
+-- Legacy notebook sessions are imported lazily by the service.
+
+DEFINE TABLE IF NOT EXISTS chat_message SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS session ON TABLE chat_message TYPE record<chat_session>;
+DEFINE FIELD IF NOT EXISTS type ON TABLE chat_message TYPE string
+  ASSERT $value IN ["human", "ai", "tool"];
+DEFINE FIELD IF NOT EXISTS content ON TABLE chat_message TYPE string;
+DEFINE FIELD IF NOT EXISTS status ON TABLE chat_message TYPE string
+  ASSERT $value IN ["complete", "error"];
+DEFINE FIELD IF NOT EXISTS model ON TABLE chat_message TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS citations ON TABLE chat_message TYPE array<object> DEFAULT [];
+DEFINE FIELD IF NOT EXISTS created ON TABLE chat_message TYPE datetime
+  DEFAULT time::now() VALUE $before OR time::now();
+DEFINE FIELD IF NOT EXISTS updated ON TABLE chat_message TYPE datetime
+  DEFAULT time::now() VALUE time::now();
+DEFINE INDEX IF NOT EXISTS idx_chat_message_session ON TABLE chat_message COLUMNS session;
+DEFINE INDEX IF NOT EXISTS idx_chat_message_created ON TABLE chat_message COLUMNS created;
+
+DEFINE TABLE IF NOT EXISTS chat_attachment SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS session ON TABLE chat_attachment TYPE record<chat_session>;
+DEFINE FIELD IF NOT EXISTS source ON TABLE chat_attachment TYPE record<source>;
+DEFINE FIELD IF NOT EXISTS kind ON TABLE chat_attachment TYPE string
+  ASSERT $value IN ["image", "file"];
+DEFINE FIELD IF NOT EXISTS mode ON TABLE chat_attachment TYPE string
+  ASSERT $value IN ["vision", "text"];
+DEFINE FIELD IF NOT EXISTS message ON TABLE chat_attachment TYPE option<record<chat_message>>;
+DEFINE FIELD IF NOT EXISTS created ON TABLE chat_attachment TYPE datetime
+  DEFAULT time::now() VALUE $before OR time::now();
+DEFINE INDEX IF NOT EXISTS idx_chat_attachment_session ON TABLE chat_attachment COLUMNS session;
+DEFINE INDEX IF NOT EXISTS idx_chat_attachment_message ON TABLE chat_attachment COLUMNS message;
+
+DEFINE TABLE IF NOT EXISTS chat_share SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS session ON TABLE chat_share TYPE record<chat_session>;
+DEFINE FIELD IF NOT EXISTS owner ON TABLE chat_share TYPE record<user>;
+DEFINE FIELD IF NOT EXISTS shared_with ON TABLE chat_share TYPE record<user>;
+DEFINE FIELD IF NOT EXISTS created ON TABLE chat_share TYPE datetime
+  DEFAULT time::now() VALUE $before OR time::now();
+DEFINE INDEX IF NOT EXISTS idx_chat_share_session ON TABLE chat_share COLUMNS session;
+DEFINE INDEX IF NOT EXISTS idx_chat_share_shared_with ON TABLE chat_share COLUMNS shared_with;
+DEFINE INDEX IF NOT EXISTS idx_chat_share_unique ON TABLE chat_share
+  COLUMNS session, shared_with UNIQUE;
+
+DEFINE TABLE IF NOT EXISTS chat_tool_call SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS session ON TABLE chat_tool_call TYPE record<chat_session>;
+DEFINE FIELD IF NOT EXISTS message ON TABLE chat_tool_call TYPE option<record<chat_message>>;
+DEFINE FIELD IF NOT EXISTS tool ON TABLE chat_tool_call TYPE string;
+DEFINE FIELD IF NOT EXISTS arguments ON TABLE chat_tool_call TYPE object DEFAULT {};
+DEFINE FIELD IF NOT EXISTS status ON TABLE chat_tool_call TYPE string
+  ASSERT $value IN ["pending", "running", "completed", "rejected", "error"];
+DEFINE FIELD IF NOT EXISTS result ON TABLE chat_tool_call TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS error ON TABLE chat_tool_call TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS created ON TABLE chat_tool_call TYPE datetime
+  DEFAULT time::now() VALUE $before OR time::now();
+DEFINE FIELD IF NOT EXISTS updated ON TABLE chat_tool_call TYPE datetime
+  DEFAULT time::now() VALUE time::now();
+DEFINE INDEX IF NOT EXISTS idx_chat_tool_call_session ON TABLE chat_tool_call COLUMNS session;
+
+DEFINE FIELD IF NOT EXISTS mode ON TABLE chat_session TYPE option<string>
+  ASSERT $value = NONE OR $value IN ["model", "rag"];
+DEFINE FIELD IF NOT EXISTS system_prompt ON TABLE chat_session TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS folder ON TABLE chat_session TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS pinned ON TABLE chat_session TYPE bool DEFAULT false;
+DEFINE FIELD IF NOT EXISTS mcp_enabled ON TABLE chat_session TYPE bool DEFAULT false;
+DEFINE FIELD IF NOT EXISTS mcp_tools ON TABLE chat_session TYPE array<string> DEFAULT [];
+DEFINE FIELD IF NOT EXISTS history_migrated ON TABLE chat_session TYPE bool DEFAULT false;
+
+DEFINE FIELD IF NOT EXISTS default_vision_model ON TABLE open_notebook TYPE option<string>;

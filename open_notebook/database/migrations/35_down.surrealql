@@ -1,0 +1,13 @@
+-- Rollback migration 35: remove the conversation storage added for chat/RAG.
+REMOVE TABLE IF EXISTS chat_tool_call;
+REMOVE TABLE IF EXISTS chat_share;
+REMOVE TABLE IF EXISTS chat_attachment;
+REMOVE TABLE IF EXISTS chat_message;
+REMOVE FIELD IF EXISTS mode ON TABLE chat_session;
+REMOVE FIELD IF EXISTS system_prompt ON TABLE chat_session;
+REMOVE FIELD IF EXISTS folder ON TABLE chat_session;
+REMOVE FIELD IF EXISTS pinned ON TABLE chat_session;
+REMOVE FIELD IF EXISTS mcp_enabled ON TABLE chat_session;
+REMOVE FIELD IF EXISTS mcp_tools ON TABLE chat_session;
+REMOVE FIELD IF EXISTS history_migrated ON TABLE chat_session;
+REMOVE FIELD IF EXISTS default_vision_model ON TABLE open_notebook;
