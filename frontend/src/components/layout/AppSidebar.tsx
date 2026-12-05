@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation'
 
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/lib/hooks/use-auth'
 import { useAuthStore } from '@/lib/stores/auth-store'
 import { useSidebarStore } from '@/lib/stores/sidebar-store'
 import { useCreateDialogs } from '@/lib/hooks/use-create-dialogs'
@@ -24,6 +23,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ThemeToggle } from '@/components/common/ThemeToggle'
 import { LanguageToggle } from '@/components/common/LanguageToggle'
+import { UserMenu } from './UserMenu'
 import type { TFunction } from 'i18next'
 import { useTranslation } from '@/lib/hooks/use-translation'
 import { Separator } from '@/components/ui/separator'
@@ -34,7 +34,6 @@ import {
   Bot,
   Shuffle,
   Settings,
-  LogOut,
   ChevronLeft,
   Menu,
   FileText,
@@ -105,7 +104,6 @@ interface AppSidebarProps {
 
 export function AppSidebar({ variant = 'desktop', onNavigate }: AppSidebarProps) {
   const { t } = useTranslation()
-  const { logout } = useAuth()
   const { user } = useAuthStore()
   const navigation = getNavigation(t, user?.role === 'admin')
   const pathname = usePathname()
@@ -390,37 +388,7 @@ export function AppSidebar({ variant = 'desktop', onNavigate }: AppSidebarProps)
             )}
           </div>
 
-          {!isCollapsed && user && (
-            <div className="truncate px-3 text-xs font-medium text-sidebar-foreground/70">
-              <span>{user.username}</span>
-            </div>
-          )}
-
-          {isCollapsed ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="outline"
-                  className="w-full justify-center sidebar-menu-item"
-                  onClick={logout}
-                  aria-label={t('common.signOut')}
-                >
-                  <LogOut className="h-4 w-4" />
-                </Button>
-              </TooltipTrigger>
-               <TooltipContent side="right">{t('common.signOut')}</TooltipContent>
-            </Tooltip>
-          ) : (
-            <Button
-              variant="outline"
-              className="w-full justify-start gap-2 sidebar-menu-item"
-              onClick={logout}
-              aria-label={t('common.signOut')}
-             >
-              <LogOut className="h-4 w-4" />
-              {t('common.signOut')}
-            </Button>
-          )}
+          <UserMenu collapsed={isCollapsed} onNavigate={onNavigate} />
         </div>
       </div>
     </TooltipProvider>
