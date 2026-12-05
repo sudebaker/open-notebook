@@ -222,6 +222,7 @@ export const ptBR = {
     passwordChanged: "Senha alterada.",
     currentPasswordIncorrect: "A senha atual está incorreta.",
     passwordChangeFailed: "Não foi possível alterar a senha.",
+    passwordTooLong: "A senha deve ter no máximo 1024 caracteres.",
   },
   navigation: {
     collect: "Coletar",

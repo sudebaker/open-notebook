@@ -222,6 +222,7 @@ export const trTR = {
     passwordChanged: "Parola değiştirildi.",
     currentPasswordIncorrect: "Mevcut parola yanlış.",
     passwordChangeFailed: "Parola değiştirilemedi.",
+    passwordTooLong: "Parola en fazla 1024 karakter olabilir.",
   },
   navigation: {
     collect: "Topla",

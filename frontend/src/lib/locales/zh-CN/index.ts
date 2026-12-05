@@ -222,6 +222,7 @@ export const zhCN = {
     passwordChanged: "密码已修改。",
     currentPasswordIncorrect: "当前密码不正确。",
     passwordChangeFailed: "无法修改密码。",
+    passwordTooLong: "密码最多 1024 个字符。",
   },
   navigation: {
     collect: "采集",

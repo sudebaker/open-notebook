@@ -222,6 +222,7 @@ export const zhTW = {
     passwordChanged: "密碼已變更。",
     currentPasswordIncorrect: "目前密碼不正確。",
     passwordChangeFailed: "無法變更密碼。",
+    passwordTooLong: "密碼最多 1024 個字元。",
   },
   navigation: {
     collect: "採集",

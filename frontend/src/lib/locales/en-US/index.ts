@@ -220,6 +220,7 @@ export const enUS = {
     passwordChanged: "Password changed.",
     currentPasswordIncorrect: "Current password is incorrect.",
     passwordChangeFailed: "Could not change the password.",
+    passwordTooLong: "Password must be at most 1024 characters.",
   },
   navigation: {
     collect: "Collect",

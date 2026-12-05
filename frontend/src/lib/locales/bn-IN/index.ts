@@ -222,6 +222,7 @@ export const bnIN = {
     passwordChanged: "পাসওয়ার্ড পরিবর্তিত হয়েছে।",
     currentPasswordIncorrect: "বর্তমান পাসওয়ার্ড সঠিক নয়।",
     passwordChangeFailed: "পাসওয়ার্ড পরিবর্তন করা যায়নি।",
+    passwordTooLong: "পাসওয়ার্ড সর্বোচ্চ 1024 অক্ষরের হতে পারে।",
   },
   navigation: {
     collect: "সংগ্রহ",

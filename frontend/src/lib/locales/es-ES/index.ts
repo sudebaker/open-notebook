@@ -222,6 +222,7 @@ export const esES = {
     passwordChanged: "Contraseña actualizada.",
     currentPasswordIncorrect: "La contraseña actual no es correcta.",
     passwordChangeFailed: "No se pudo cambiar la contraseña.",
+    passwordTooLong: "La contraseña debe tener como máximo 1024 caracteres.",
   },
   navigation: {
     collect: "Recopilar",

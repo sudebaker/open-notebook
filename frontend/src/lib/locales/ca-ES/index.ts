@@ -222,6 +222,7 @@ export const caES = {
     passwordChanged: "Contrasenya canviada.",
     currentPasswordIncorrect: "La contrasenya actual no és correcta.",
     passwordChangeFailed: "No s'ha pogut canviar la contrasenya.",
+    passwordTooLong: "La contrasenya ha de tenir com a màxim 1024 caràcters.",
   },
   navigation: {
     collect: "Recull",

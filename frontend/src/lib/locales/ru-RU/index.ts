@@ -222,6 +222,7 @@ export const ruRU = {
     passwordChanged: "Пароль изменён.",
     currentPasswordIncorrect: "Текущий пароль неверен.",
     passwordChangeFailed: "Не удалось изменить пароль.",
+    passwordTooLong: "Пароль должен содержать не более 1024 символов.",
   },
   navigation: {
     collect: "Собрать",

@@ -222,6 +222,7 @@ export const plPL = {
     passwordChanged: "Hasło zmienione.",
     currentPasswordIncorrect: "Bieżące hasło jest nieprawidłowe.",
     passwordChangeFailed: "Nie udało się zmienić hasła.",
+    passwordTooLong: "Hasło może mieć maksymalnie 1024 znaki.",
   },
   navigation: {
     collect: "Zbieraj",

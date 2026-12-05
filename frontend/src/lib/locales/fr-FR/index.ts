@@ -222,6 +222,7 @@ export const frFR = {
     passwordChanged: "Mot de passe modifié.",
     currentPasswordIncorrect: "Le mot de passe actuel est incorrect.",
     passwordChangeFailed: "Impossible de modifier le mot de passe.",
+    passwordTooLong: "Le mot de passe doit contenir au maximum 1024 caractères.",
   },
   navigation: {
     collect: "Collecter",

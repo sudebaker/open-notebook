@@ -90,6 +90,22 @@ describe('AppSidebar', () => {
     expect(screen.queryByText('common.appName')).toBeNull()
   })
 
+  it('opens the account menu from the collapsed sidebar', async () => {
+    vi.mocked(useSidebarStore).mockReturnValue({
+      isCollapsed: true,
+      toggleCollapse: vi.fn(),
+    } as any)
+
+    render(<AppSidebar />)
+
+    const trigger = screen.getByRole('button', { name: 'auth.account' })
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    fireEvent.click(await screen.findByText('auth.changePassword'))
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
   it('keeps the account menu reachable when the sidebar is shorter than its content', async () => {
     render(<AppSidebar />)
 

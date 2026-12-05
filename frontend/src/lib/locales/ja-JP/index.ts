@@ -222,6 +222,7 @@ export const jaJP = {
     passwordChanged: "パスワードを変更しました。",
     currentPasswordIncorrect: "現在のパスワードが正しくありません。",
     passwordChangeFailed: "パスワードを変更できませんでした。",
+    passwordTooLong: "パスワードは最大1024文字です。",
   },
   navigation: {
     collect: "収集",

@@ -225,6 +225,7 @@ export const deDE = {
     passwordChanged: "Passwort geändert.",
     currentPasswordIncorrect: "Das aktuelle Passwort ist falsch.",
     passwordChangeFailed: "Das Passwort konnte nicht geändert werden.",
+    passwordTooLong: "Das Passwort darf höchstens 1024 Zeichen lang sein.",
   },
   navigation: {
     collect: "Sammeln",

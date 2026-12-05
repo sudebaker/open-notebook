@@ -222,6 +222,7 @@ export const itIT = {
     passwordChanged: "Password modificata.",
     currentPasswordIncorrect: "La password attuale non è corretta.",
     passwordChangeFailed: "Impossibile modificare la password.",
+    passwordTooLong: "La password può contenere al massimo 1024 caratteri.",
   },
   navigation: {
     collect: "Raccogli",

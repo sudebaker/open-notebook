@@ -20,6 +20,7 @@ import { useToast } from '@/lib/hooks/use-toast'
 import { useTranslation } from '@/lib/hooks/use-translation'
 
 const MIN_PASSWORD_LENGTH = 8
+const MAX_PASSWORD_LENGTH = 1024
 
 interface ChangePasswordDialogProps {
   open: boolean
@@ -60,15 +61,25 @@ export function ChangePasswordDialog({
     onOpenChange(next)
   }
 
+  const lengthError =
+    newPassword.length > MAX_PASSWORD_LENGTH
+      ? t('auth.passwordTooLong')
+      : null
+
   const isValid =
     currentPassword.trim().length > 0 &&
     newPassword.length >= MIN_PASSWORD_LENGTH &&
+    newPassword.length <= MAX_PASSWORD_LENGTH &&
     newPassword === confirmPassword
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     setError(null)
 
+    if (newPassword.length > MAX_PASSWORD_LENGTH) {
+      setError(t('auth.passwordTooLong'))
+      return
+    }
     if (newPassword.length < MIN_PASSWORD_LENGTH) {
       setError(t('auth.passwordTooShort'))
       return
@@ -142,10 +153,10 @@ export function ChangePasswordDialog({
               required
             />
           </div>
-          {error && (
+          {(lengthError || error) && (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>{lengthError ?? error}</AlertDescription>
             </Alert>
           )}
           <DialogFooter>

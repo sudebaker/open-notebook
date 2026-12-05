@@ -37,6 +37,18 @@ describe('UserMenu', () => {
     expect(screen.getByText('auth.changePasswordDesc')).toBeInTheDocument()
   })
 
+  it('opens the change-password dialog from the collapsed trigger', async () => {
+    render(<UserMenu collapsed />)
+
+    const trigger = screen.getByRole('button', { name: 'auth.account' })
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    fireEvent.click(await screen.findByText('auth.changePassword'))
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByText('auth.changePasswordDesc')).toBeInTheDocument()
+  })
+
   it('signs out from the menu', async () => {
     render(<UserMenu />)
 
