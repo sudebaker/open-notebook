@@ -1,6 +1,10 @@
 """Async streaming runtime for the global model chat and RAG conversations."""
 
+import asyncio
+import base64
+import mimetypes
 from datetime import datetime
+from pathlib import Path
 from typing import Any, AsyncGenerator, Dict, Iterable, List, Optional
 
 from ai_prompter import Prompter
@@ -13,6 +17,7 @@ from api.conversation_service import (
     list_messages,
 )
 from open_notebook.ai.mcp_tooling import mcp_tool_to_langchain
+from open_notebook.ai.models import DefaultModels, Model
 from open_notebook.ai.provision import provision_langchain_model
 from open_notebook.database.repository import ensure_record_id, repo_query
 from open_notebook.domain.conversation import (
@@ -24,6 +29,7 @@ from open_notebook.domain.integrations import get_mcp_orchestrator_config
 from open_notebook.domain.notebook import ChatSession, Source
 from open_notebook.domain.user import User
 from open_notebook.exceptions import OpenNotebookError
+from open_notebook.mcp_client import McpClient
 from open_notebook.utils import clean_thinking_content
 from open_notebook.utils.error_classifier import classify_error
 from open_notebook.utils.rag_context import RagContext, build_rag_context
@@ -83,15 +89,31 @@ async def _stream_response(
     *,
     rag: Optional[RagContext] = None,
     extra_context: Optional[str] = None,
+    vision_blocks: Optional[List[Dict[str, Any]]] = None,
+    current_message_id: Optional[str] = None,
+    model_override: Optional[str] = None,
 ) -> AsyncGenerator[Dict[str, object], None]:
     session_id = str(session.id)
     messages = await list_messages(user, session_id)
-    history = _langchain_history(messages)
+    if vision_blocks and current_message_id:
+        history = _langchain_history(
+            [message for message in messages if message.id != current_message_id]
+        )
+        history.append(
+            HumanMessage(
+                content=[
+                    {"type": "text", "text": user_message.content},
+                    *vision_blocks,
+                ]
+            )
+        )
+    else:
+        history = _langchain_history(messages)
     system = _system_prompt(session, rag)
     if extra_context:
         system += f"\n\n# ATTACHMENTS\n\n{extra_context}"
     payload = [SystemMessage(content=system)] + history
-    model_id = session.model_override or ""
+    model_id = model_override or session.model_override or ""
     mcp_client = None
     try:
         model = await provision_langchain_model(
@@ -185,6 +207,51 @@ async def _stream_response(
             await mcp_client.aclose()
 
 
+async def _resolve_vision_model(session: ChatSession) -> tuple[Optional[str], bool]:
+    """Return the model to use for images and whether it accepts vision."""
+    try:
+        defaults = await DefaultModels.get_instance()
+    except Exception:
+        defaults = None
+    candidates = []
+    if session.model_override:
+        candidates.append(session.model_override)
+    if defaults is not None and defaults.default_chat_model:
+        candidates.append(defaults.default_chat_model)
+    for model_id in candidates:
+        try:
+            model = await Model.get(model_id)
+        except Exception:
+            continue
+        if model.supports_vision:
+            return model_id, True
+    if defaults is not None and defaults.default_vision_model:
+        try:
+            vision = await Model.get(defaults.default_vision_model)
+        except Exception:
+            vision = None
+        if vision is not None and vision.supports_vision:
+            return defaults.default_vision_model, True
+    return None, False
+
+
+async def _image_block(source: Source) -> Optional[Dict[str, Any]]:
+    asset = getattr(source, "asset", None)
+    file_path = getattr(asset, "file_path", None) if asset else None
+    if not file_path:
+        return None
+    path = Path(str(file_path))
+    if not path.is_file():
+        return None
+    data = await asyncio.to_thread(path.read_bytes)
+    mime = mimetypes.guess_type(path.name)[0] or "image/png"
+    encoded = base64.b64encode(data).decode("ascii")
+    return {
+        "type": "image_url",
+        "image_url": {"url": f"data:{mime};base64,{encoded}"},
+    }
+
+
 async def stream_turn(
     user: User,
     session: ChatSession,
@@ -202,6 +269,10 @@ async def stream_turn(
     )
     await message.save()
     attachment_context: List[str] = []
+    vision_blocks: List[Dict[str, Any]] = []
+    vision_model_id: Optional[str] = None
+    vision_resolved = False
+    vision_available = False
     for attachment_id in attachment_ids:
         try:
             attachment = await ConversationAttachment.get(attachment_id)
@@ -210,6 +281,22 @@ async def stream_turn(
             attachment.message = str(message.id)
             await attachment.save()
             source = await Source.get(attachment.source)
+            if attachment.kind == "image":
+                if not vision_resolved:
+                    vision_model_id, vision_available = await _resolve_vision_model(
+                        session
+                    )
+                    vision_resolved = True
+                if vision_available:
+                    block = await _image_block(source)
+                    if block is not None:
+                        vision_blocks.append(block)
+                        continue
+                yield {
+                    "type": "vision_fallback",
+                    "source_id": str(source.id),
+                    "reason": "No vision-capable model is configured; using OCR text.",
+                }
             attachment_context.append(
                 f"[{source.id}] {source.title or 'Attachment'}\n"
                 f"{source.full_text or '[No extracted text available yet.]'}"
@@ -235,6 +322,9 @@ async def stream_turn(
         message,
         rag=rag,
         extra_context="\n\n".join(attachment_context) if attachment_context else None,
+        vision_blocks=vision_blocks or None,
+        current_message_id=str(message.id) if vision_blocks else None,
+        model_override=vision_model_id,
     ):
         yield event
     yield {"type": "complete"}
@@ -272,5 +362,64 @@ async def stream_regeneration(
         if notebook_id:
             rag = await build_rag_context(user, notebook_id, target.content)
     async for event in _stream_response(user, session, target, rag=rag):
+        yield event
+    yield {"type": "complete"}
+
+
+async def stream_tool_decision(
+    user: User,
+    session: ChatSession,
+    call_id: str,
+    approved: bool,
+) -> AsyncGenerator[Dict[str, object], None]:
+    """Execute or reject one pending MCP call and continue the assistant turn."""
+    full_call_id = (
+        call_id
+        if call_id.startswith("chat_tool_call:")
+        else f"chat_tool_call:{call_id}"
+    )
+    call = await ConversationToolCall.get(full_call_id)
+    if str(call.session) != str(session.id):
+        raise ValueError("Tool call does not belong to this conversation")
+    if call.status != "pending":
+        raise ValueError("Tool call is no longer pending")
+
+    if approved:
+        url, key = await get_mcp_orchestrator_config()
+        if not url or not key:
+            raise ValueError("MCP orchestrator is not configured")
+        client = McpClient(url, key)
+        try:
+            result = await client.call_tool(call.tool, call.arguments)
+        finally:
+            await client.aclose()
+        call.status = "error" if result.is_error else "completed"
+        call.result = result.text
+        tool_content = f"Tool {call.tool} returned:\n{result.text}"
+    else:
+        call.status = "rejected"
+        tool_content = f"The user rejected the tool call {call.tool}."
+    await call.save()
+
+    tool_message = ConversationMessage(
+        session=str(session.id),
+        type="tool",
+        content=tool_content,
+        status="complete",
+    )
+    await tool_message.save()
+    yield {
+        "type": "tool_result",
+        "id": str(call.id or ""),
+        "tool": call.tool,
+        "status": call.status,
+        "content": call.result or "",
+    }
+    async for event in _stream_response(
+        user,
+        session,
+        tool_message,
+        extra_context=tool_content,
+    ):
         yield event
     yield {"type": "complete"}

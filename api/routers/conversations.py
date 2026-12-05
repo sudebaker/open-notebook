@@ -9,7 +9,11 @@ from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from api.auth import get_current_user
-from api.conversation_runtime import stream_regeneration, stream_turn
+from api.conversation_runtime import (
+    stream_regeneration,
+    stream_tool_decision,
+    stream_turn,
+)
 from api.conversation_service import (
     ConversationMessageView,
     ConversationSummary,
@@ -27,10 +31,7 @@ from api.conversation_service import (
     update_conversation,
 )
 from api.ownership import get_owned_or_404
-from open_notebook.domain.conversation import (
-    ConversationAttachment,
-    ConversationToolCall,
-)
+from open_notebook.domain.conversation import ConversationAttachment
 from open_notebook.domain.integrations import get_mcp_orchestrator_config
 from open_notebook.domain.notebook import Source
 from open_notebook.domain.user import User
@@ -386,36 +387,19 @@ async def decide_tool_call(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        full_id, _session = await require_owner(current_user, session_id)
-        call = await ConversationToolCall.get(call_id)
-        if str(call.session) != full_id:
-            raise NotFoundError("Tool call not found")
-        if call.status != "pending":
-            raise InvalidInputError("Tool call is no longer pending")
-        if not request.approved:
-            call.status = "rejected"
-            await call.save()
-            return {"approved": False, "status": "rejected"}
-        url, key = await get_mcp_orchestrator_config()
-        if not url or not key:
-            raise InvalidInputError("MCP orchestrator is not configured")
-        client = McpClient(url, key)
-        try:
-            result = await client.call_tool(call.tool, call.arguments)
-        finally:
-            await client.aclose()
-        call.status = "error" if result.is_error else "completed"
-        call.result = result.text
-        await call.save()
-        return {
-            "approved": True,
-            "status": call.status,
-            "result": result.text,
-            "structured": result.structured,
-        }
+        _full_id, session = await require_owner(current_user, session_id)
+        events = stream_tool_decision(current_user, session, call_id, request.approved)
+
+        async def event_stream():
+            async for event in events:
+                yield _sse(event)
+
+        return _streaming(event_stream())
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InvalidInputError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OpenNotebookError:
         raise
