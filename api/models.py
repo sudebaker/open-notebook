@@ -179,6 +179,15 @@ class ModelCreate(BaseModel):
     credential: Optional[str] = Field(
         None, description="Credential ID to link this model to"
     )
+    supports_vision: bool = Field(
+        False, description="Whether this language model accepts image input"
+    )
+
+
+class ModelUpdate(BaseModel):
+    supports_vision: bool = Field(
+        ..., description="Whether this language model accepts image input"
+    )
 
 
 class ModelResponse(BaseModel):
@@ -187,6 +196,7 @@ class ModelResponse(BaseModel):
     provider: str
     type: str
     credential: Optional[str] = None
+    supports_vision: bool = False
     created: str
     updated: str
 
@@ -197,6 +207,7 @@ class DefaultModelsResponse(BaseModel):
     large_context_model: Optional[str] = None
     default_text_to_speech_model: Optional[str] = None
     default_speech_to_text_model: Optional[str] = None
+    default_vision_model: Optional[str] = None
     default_embedding_model: Optional[str] = None
     default_tools_model: Optional[str] = None
 

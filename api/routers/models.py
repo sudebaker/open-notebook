@@ -12,6 +12,7 @@ from api.models import (
     DefaultModelsResponse,
     ModelCreate,
     ModelResponse,
+    ModelUpdate,
     ProviderAvailabilityResponse,
 )
 from open_notebook.ai.connection_tester import test_individual_model
@@ -200,6 +201,7 @@ async def get_models(
                 provider=model.provider,
                 type=model.type,
                 credential=model.credential,
+                supports_vision=model.supports_vision,
                 created=str(model.created),
                 updated=str(model.updated),
             )
@@ -248,6 +250,7 @@ async def create_model(model_data: ModelCreate, user: User = Depends(require_adm
             provider=model_data.provider,
             type=model_data.type,
             credential=model_data.credential,
+            supports_vision=model_data.supports_vision,
         )
         await new_model.save()
 
@@ -257,6 +260,7 @@ async def create_model(model_data: ModelCreate, user: User = Depends(require_adm
             provider=new_model.provider,
             type=new_model.type,
             credential=new_model.credential,
+            supports_vision=new_model.supports_vision,
             created=str(new_model.created),
             updated=str(new_model.updated),
         )
@@ -269,6 +273,38 @@ async def create_model(model_data: ModelCreate, user: User = Depends(require_adm
     except Exception as e:
         logger.error(f"Error creating model: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Error creating model: {str(e)}")
+
+
+@router.patch("/models/{model_id}", response_model=ModelResponse)
+async def update_model(
+    model_id: str,
+    model_data: ModelUpdate,
+    user: User = Depends(require_admin),
+):
+    """Update model capabilities (currently the vision flag)."""
+    try:
+        model = await Model.get(model_id)
+        model.supports_vision = model_data.supports_vision
+        await model.save()
+        return ModelResponse(
+            id=model.id or "",
+            name=model.name,
+            provider=model.provider,
+            type=model.type,
+            credential=model.credential,
+            supports_vision=model.supports_vision,
+            created=str(model.created),
+            updated=str(model.updated),
+        )
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Model not found")
+    except HTTPException:
+        raise
+    except OpenNotebookError:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating model {model_id}: {str(e)}")
+        raise HTTPException(status_code=500, detail="Error updating model")
 
 
 @router.delete("/models/{model_id}")
@@ -328,6 +364,7 @@ async def get_default_models():
             large_context_model=defaults.large_context_model,  # type: ignore[attr-defined]
             default_text_to_speech_model=defaults.default_text_to_speech_model,  # type: ignore[attr-defined]
             default_speech_to_text_model=defaults.default_speech_to_text_model,  # type: ignore[attr-defined]
+            default_vision_model=defaults.default_vision_model,  # type: ignore[attr-defined]
             default_embedding_model=defaults.default_embedding_model,  # type: ignore[attr-defined]
             default_tools_model=defaults.default_tools_model,  # type: ignore[attr-defined]
         )
@@ -384,6 +421,7 @@ async def update_default_models(
             large_context_model=defaults.large_context_model,  # type: ignore[attr-defined]
             default_text_to_speech_model=defaults.default_text_to_speech_model,  # type: ignore[attr-defined]
             default_speech_to_text_model=defaults.default_speech_to_text_model,  # type: ignore[attr-defined]
+            default_vision_model=defaults.default_vision_model,  # type: ignore[attr-defined]
             default_embedding_model=defaults.default_embedding_model,  # type: ignore[attr-defined]
             default_tools_model=defaults.default_tools_model,  # type: ignore[attr-defined]
         )
@@ -705,6 +743,7 @@ async def get_models_by_provider(provider: str):
                 provider=model.get("provider", ""),
                 type=model.get("type", ""),
                 credential=model.get("credential"),
+                supports_vision=bool(model.get("supports_vision", False)),
                 created=str(model.get("created", "")),
                 updated=str(model.get("updated", "")),
             )

@@ -85,6 +85,7 @@ class Model(ObjectModel):
     provider: str
     type: str
     credential: Optional[str] = None
+    supports_vision: bool = False
 
     @classmethod
     async def get_models_by_type(cls, model_type):
@@ -169,7 +170,7 @@ class DefaultModels(RecordModel):
     large_context_model: Optional[str] = None
     default_text_to_speech_model: Optional[str] = None
     default_speech_to_text_model: Optional[str] = None
-    # default_vision_model: Optional[str]
+    default_vision_model: Optional[str] = None
     default_embedding_model: Optional[str] = None
     default_tools_model: Optional[str] = None
 
