@@ -76,7 +76,12 @@ async def test_migration_35_creates_conversation_tables_and_rolls_back() -> None
         tables = await db.query("INFO FOR DB;")
         tables = tables[0] if isinstance(tables, list) else tables
         table_names = set(tables.get("tables", {}))
-        assert {"chat_message", "chat_attachment", "chat_share", "chat_tool_call"} <= table_names
+        assert {
+            "chat_message",
+            "chat_attachment",
+            "chat_share",
+            "chat_tool_call",
+        } <= table_names
 
         await db.query(
             """
@@ -110,7 +115,10 @@ async def test_migration_35_creates_conversation_tables_and_rolls_back() -> None
         after = await db.query("INFO FOR DB;")
         after = after[0] if isinstance(after, list) else after
         after_tables = set(after.get("tables", {}))
-        assert not {"chat_message", "chat_attachment", "chat_share", "chat_tool_call"} & after_tables
+        assert (
+            not {"chat_message", "chat_attachment", "chat_share", "chat_tool_call"}
+            & after_tables
+        )
 
         await db.query(up.sql)
         assert await db.query("SELECT * FROM chat_message;") == []

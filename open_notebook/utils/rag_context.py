@@ -66,9 +66,7 @@ async def build_rag_context(
         )
 
     if context_config:
-        resolved_sources, resolved_notes = await _resolve_manual(
-            user, context_config
-        )
+        resolved_sources, resolved_notes = await _resolve_manual(user, context_config)
         context_data, manual = await build_notebook_context(
             notebook,
             context_config,

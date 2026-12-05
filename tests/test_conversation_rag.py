@@ -108,10 +108,7 @@ async def test_rag_turn_emits_citations(
         id="chat_session:1", title="RAG", mode="rag", owner=default_user.id
     )
 
-    events = [
-        event
-        async for event in stream_turn(default_user, session, "question")
-    ]
+    events = [event async for event in stream_turn(default_user, session, "question")]
 
     assert any(event["type"] == "citations" for event in events)
     assert any(event["type"] == "message_complete" for event in events)

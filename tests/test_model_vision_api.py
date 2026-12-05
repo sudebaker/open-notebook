@@ -46,9 +46,7 @@ async def test_patch_model_toggles_vision(mock_get, mock_save, client):
     )
     mock_get.return_value = model
 
-    response = client.patch(
-        "/api/models/model:vision", json={"supports_vision": True}
-    )
+    response = client.patch("/api/models/model:vision", json={"supports_vision": True})
     assert response.status_code == 200
     assert response.json()["supports_vision"] is True
     mock_save.assert_awaited_once()

@@ -47,7 +47,9 @@ async def test_stream_turn_emits_tokens_and_persists_messages(
         "message_complete",
         "complete",
     ]
-    assert "".join(e.get("content", "") for e in events if e["type"] == "token") == "Hello"
+    assert (
+        "".join(e.get("content", "") for e in events if e["type"] == "token") == "Hello"
+    )
     assert mock_save.await_count == 2
 
 

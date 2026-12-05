@@ -112,9 +112,7 @@ async def test_legacy_history_is_imported_once(
         }
     )
 
-    with patch.object(
-        ChatSession, "save", new_callable=AsyncMock
-    ) as mock_session_save:
+    with patch.object(ChatSession, "save", new_callable=AsyncMock) as mock_session_save:
         await ensure_relational_history(session, default_user)
         await ensure_relational_history(session, default_user)
 

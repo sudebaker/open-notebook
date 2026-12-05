@@ -1,8 +1,8 @@
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 
-from open_notebook.mcp_client import McpClient, McpToolDefinition, McpToolCallResult
+from open_notebook.mcp_client import McpClient, McpToolCallResult, McpToolDefinition
 
 
 @pytest.mark.asyncio
