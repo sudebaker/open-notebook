@@ -8,6 +8,7 @@ from open_notebook.mcp_client import McpClient, McpToolCallResult, McpToolDefini
 @pytest.mark.asyncio
 async def test_list_tools_reads_the_mcp_catalogue():
     client = McpClient("http://mcp.example", "key")
+    client._ensure_session = AsyncMock()
     client._rpc = AsyncMock(
         return_value={
             "tools": [

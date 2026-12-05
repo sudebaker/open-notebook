@@ -198,6 +198,7 @@ class McpClient:
 
     async def list_tools(self) -> list[McpToolDefinition]:
         """Return the orchestrator's tools/list catalogue."""
+        await self._ensure_session()
         result = await self._rpc("tools/list", {}, use_session=True)
         tools = result.get("tools") or []
         definitions: list[McpToolDefinition] = []
