@@ -299,18 +299,18 @@
    DARK — overrides raw layers only; var() aliases re-resolve on their own
    ========================================================================== */
 .dark {
-  /* Quiet Green dark palette — the boss's current dark theme, kept as-is */
-  --fern: #55b285;
-  --fern-deep: #6cc298;
-  --fern-tint: #1b2f25;
+  /* GC dark palette — the institutional green dark theme */
+  --fern: #00b088;
+  --fern-deep: #34d0a8;
+  --fern-tint: #1e3a30;
   --sage: #93b084;
   --sage-deep: #a8c299;
   --sage-tint: #232b1d;
   --gold: #cfa13e;
   --gold-deep: #ddb55f;
   --gold-tint: #322b1b;
-  --teal: #3fb3a5;
-  --teal-deep: #64c5b9;
+  --teal: #00b088;
+  --teal-deep: #34d0a8;
   --teal-tint: #16302c;
   --plum: #a290d3;
   --plum-tint: #29253a;
@@ -323,57 +323,55 @@
   --violet: #a995db;
   --violet-deep: #bcaae6;
   --violet-tint: #2b2540;
-  --clay: #f08a5c;
-  --clay-deep: #f5a07a;
-  --clay-tint: #35211a;
+  --clay: #e66d6d;
+  --clay-deep: #cf5a5a;
+  --clay-tint: #3d1a1a;
 
   /* semantic raws */
-  --bg: #17181b;
-  --bg-deep: #121316;
-  --surface: #1e2024;
-  --surface-raised: #24262b;
-  --surface-recessed: #24262b;
-  --surface-sunken: #2b2d33;
+  --bg: #0e1613;
+  --bg-deep: #0a100e;
+  --surface: #1a2621;
+  --surface-raised: #22332c;
+  --surface-recessed: #22332c;
+  --surface-sunken: #2a3d34;
 
-  --ink: #ecedea;
-  --ink-soft: #a9acb1;
-  --ink-faint: #74777d;
-  --ink-faintest: #63666c;
+  --ink: #d9f2e5;
+  --ink-soft: #9ab8ad;
+  --ink-faint: #7aa491;
+  --ink-faintest: #5f7d70;
 
-  --line: #2e3036;
-  --line-soft: #26282d;
-  --line-strong: #ecedea;
+  --line: #2a3d34;
+  --line-soft: #22332c;
+  --line-strong: #d9f2e5;
 
-  --primary: #3d8e67;
-  --primary-hover: #479e74;
-  --on-primary: #ecf7f0;
+  --primary: #007d5c;
+  --primary-hover: #00684d;
+  --on-primary: #ffffff;
 
-  --danger: #df7c63;
-  --danger-deep: #e9937d;
-  --danger-tint: #37231d;
+  --danger: #e66d6d;
+  --danger-deep: #cf5a5a;
+  --danger-tint: #3d1a1a;
 
-  /* GC yellow accent stays readable on the dark surfaces */
   --warn: #f1b800;
   --warn-deep: #ffd54f;
   --warn-tint: #3d3520;
 
-  /* legacy dark hover/active surfaces; the GC light uses the green tint */
-  --accent: var(--surface-sunken);
+  --accent: var(--fern-tint);
   --accent-foreground: var(--ink);
-  --sidebar: var(--bg-deep);
-  --sidebar-accent: var(--surface);
+  --sidebar: var(--surface);
+  --sidebar-accent: var(--fern-tint);
   --sidebar-accent-foreground: var(--ink);
   --sidebar-border: var(--line);
   --sidebar-ring: var(--teal);
 
   /* evidence washes */
   --excerpt-wash: #1c2a28;
-  --best-match: rgba(63, 179, 165, 0.2);
-  --best-match-ring: rgba(63, 179, 165, 0.2);
+  --best-match: rgba(0, 176, 136, 0.2);
+  --best-match-ring: rgba(0, 176, 136, 0.2);
 
   /* depth */
-  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-lift: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px -2px rgba(0, 0, 0, 0.35);
+  --shadow-lift: 0 1px 3px rgba(0, 0, 0, 0.45), 0 8px 22px -6px rgba(0, 0, 0, 0.4);
   --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 30px rgba(0, 0, 0, 0.5);
   --shadow-overlay: 0 2px 6px rgba(0, 0, 0, 0.4), 0 20px 52px rgba(0, 0, 0, 0.55);
 }
