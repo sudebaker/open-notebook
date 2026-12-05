@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import {
-  Bricolage_Grotesque,
-  Instrument_Sans,
+  Montserrat,
+  Source_Sans_3,
   Spline_Sans_Mono,
 } from "next/font/google";
 import "./globals.css";
@@ -14,15 +14,16 @@ import { ConnectionGuard } from "@/components/common/ConnectionGuard";
 import { themeScript } from "@/lib/theme-script";
 import { I18nProvider } from "@/components/providers/I18nProvider";
 
-const instrumentSans = Instrument_Sans({
+const montserrat = Montserrat({
   subsets: ["latin"],
-  variable: "--font-instrument-sans",
+  weight: ["400", "500", "600", "700", "900"],
+  variable: "--font-montserrat",
 });
 
-const bricolageGrotesque = Bricolage_Grotesque({
+const sourceSans = Source_Sans_3({
   subsets: ["latin"],
-  weight: ["600", "700"],
-  variable: "--font-bricolage",
+  weight: ["400", "600", "700"],
+  variable: "--font-source-sans-3",
 });
 
 const splineSansMono = Spline_Sans_Mono({
@@ -46,7 +47,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body
-        className={`${instrumentSans.variable} ${bricolageGrotesque.variable} ${splineSansMono.variable} font-sans`}
+        className={`${montserrat.variable} ${sourceSans.variable} ${splineSansMono.variable} font-sans`}
       >
         <ErrorBoundary>
           <ThemeProvider>
