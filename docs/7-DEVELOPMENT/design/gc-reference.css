@@ -1,0 +1,2018 @@
+/* ============================================================================
+   GC/Orfeo visual reference — source material for the 2026-12-05 adaptation.
+   This file is NOT imported by the app. The adapted tokens and primitives live
+   in frontend/src/app/globals.css and frontend/src/components/ui/.
+   Bulma and Font Awesome are intentionally not dependencies of Open Notebook.
+   ========================================================================== */
+
+@import "bulma/css/bulma.min.css";
+@import "@fortawesome/fontawesome-free/css/all.min.css";
+
+/* =====================================================================
+   GC Fuentes autoalojadas — Montserrat + Source Sans 3 (air-gapped)
+   ===================================================================== */
+@font-face {
+    font-family: "Montserrat";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("/fonts/montserrat-400.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Montserrat";
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url("/fonts/montserrat-500.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Montserrat";
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url("/fonts/montserrat-600.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Montserrat";
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url("/fonts/montserrat-700.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Montserrat";
+    font-style: normal;
+    font-weight: 900;
+    font-display: swap;
+    src: url("/fonts/montserrat-900.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Source Sans 3";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("/fonts/source-sans-3-400.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Source Sans 3";
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url("/fonts/source-sans-3-600.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Source Sans 3";
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url("/fonts/source-sans-3-700.woff2") format("woff2");
+}
+
+/* =====================================================================
+   Paleta de la aplicación Orfeo (verde dominante + acentos neutros)
+   ===================================================================== */
+/* NOTA: Bulma se compila con variables Sass; aquí redefinimos estilos finales
+   mediante CSS variables para tener control dinámico del tema. */
+
+:root {
+    /* Base GC (tema claro) — derivado de gc-estilos.css */
+    --brand-hue: 162;
+    --brand-sat: 100%;
+    --brand-light: 24%;
+
+    /* Tipografía GC */
+    --font-display: "Montserrat", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-body: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Colores semánticos — GC claro */
+    --color-bg: #ffffff;
+    --color-bg-alt: #eaeaea;
+    --color-surface: #ffffff;
+    --color-surface-alt: #f2f2f2;
+    --color-border: #e3e3e3;
+    --color-border-strong: #909090;
+    --color-text: #1f1f1e;
+    --color-text-strong: #1f1f1e;
+    --color-text-soft: #4f5765;
+    --color-text-faint: #909090;
+    --color-placeholder: #909090;
+
+    --color-accent: #007d5c;
+    --color-accent-strong: #007d5c;
+    --color-accent-hover: #00684d;
+    --color-accent-soft: #e6f2ee;
+    --color-accent-contrast: #ffffff;
+
+    --color-highlight: #00b088;
+    --color-danger: #a94442;
+    --color-warning: #f1b800;
+    --color-info: #31708f;
+    /* Status button variants (FE18): darker border + on-color text per theme */
+    --color-info-border: #26596e;
+    --color-info-contrast: #ffffff;
+    --color-danger-border: #8b3836;
+    --color-danger-contrast: #ffffff;
+    --color-warning-border: #cc9c00;
+    --color-warning-contrast: #1a1a1a;
+    --graph-label-color: var(--color-text);
+
+    /* Paleta para gráficos (serie estable de 12 tonos) */
+    --chart-color-1: #228b22;
+    --chart-color-2: #3a86ff;
+    --chart-color-3: #ff006e;
+    --chart-color-4: #8338ec;
+    --chart-color-5: #ffbe0b;
+    --chart-color-6: #fb5607;
+    --chart-color-7: #577590;
+    --chart-color-8: #43aa8b;
+    --chart-color-9: #f3722c;
+    --chart-color-10: #2ec4b6;
+    --chart-color-11: #bc6ff1;
+    --chart-color-12: #ff9f1c;
+
+    --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent);
+    --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 12px -2px rgba(0, 0, 0, 0.06);
+    --trans-fast: 120ms cubic-bezier(0.4, 0, 0.2, 1);
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+
+    /* Colores adicionales para componentes específicos — GC neutros */
+    --color-bg2: #f2f2f2;
+    --color-primary: #007d5c;
+    --color-bg-tooltip: #282828;
+    --color-separator: #e3e3e3;
+    --color-input-bg: #ffffff;
+    --color-modal-backdrop: rgba(31, 31, 30, 0.55);
+    --color-shadow: rgba(0, 0, 0, 0.1);
+
+    /* Colores de estado — GC classic alert tones */
+    --color-success: #3c763d;
+    --color-success-bg: #dff0d8;
+    --color-error: #a94442;
+    --color-error-bg: #f2dede;
+    --color-warning-bg: #fef8d7;
+    --color-info-bg: #d9edf7;
+
+    /* Colores para estados de componentes */
+    --color-hover: #e6f2ee;
+    --color-selected: #d9ede3;
+    --color-disabled: #a9a9a9;
+    --color-disabled-bg: #f5f5f5;
+
+    /* Colores para tablas — GC neutros */
+    --color-table-header: #f7f7f7;
+    --color-table-row-even: #f7f7f7;
+    --color-table-row-hover: #e6f2ee;
+    --color-table-border: #e3e3e3;
+
+    /* Colores para paneles y cajas */
+    --color-panel-header: #f7f7f7;
+    --color-box-highlight: #fef8d7;
+    --color-divider: #e3e3e3;
+
+    /* ===================================================================
+       Colores para Grafos (Graph Visualization)
+       =================================================================== */
+
+    /* Nodos por tipo (labels) - Colores vibrantes para mejor visualización */
+    --graph-node-entity: #ff7700; /* Naranja brillante - Entidades */
+    --graph-node-chunk: #00a8b8; /* Cyan vibrante - Fragmentos de texto */
+    --graph-node-document: #22c65b; /* Verde brillante - Documentos fuente */
+    --graph-node-topic: #ffc107; /* Amarillo dorado - Temas detectados */
+    --graph-node-community: #9c27b0; /* Morado vibrante - Comunidades */
+    --graph-node-person: #4caf50; /* Verde material - Personas */
+    --graph-node-org: #2196f3; /* Azul material - Organizaciones */
+    --graph-node-gpe: #ff9800; /* Naranja material - Ubicaciones geopolíticas */
+    --graph-node-loc: #e91e63; /* Rosa material - Lugares */
+    --graph-node-email: #ff6f00; /* Naranja oscuro - Emails */
+    --graph-node-default: #607d8b; /* Gris azulado - Por defecto */
+
+    /* Estados interactivos de nodos */
+    --graph-node-selected: #ff1744; /* Rojo intenso - Nodo seleccionado */
+    --graph-node-hover: #ffd600; /* Amarillo brillante - Nodo hover */
+    --graph-node-focus: #2979ff; /* Azul brillante - Nodo en foco */
+    --graph-node-origin: #f44336; /* Rojo material - Origen en paths */
+    --graph-node-destination: #2196f3; /* Azul material - Destino en paths */
+
+    /* Bordes de nodos - Más vibrantes para mejor definición */
+    --graph-node-border: #1976d2; /* Azul vibrante por defecto */
+    --graph-node-border-selected: #d32f2f; /* Rojo vibrante seleccionado */
+    --graph-node-border-highlight: #fbc02d; /* Amarillo para highlight */
+
+    /* Aristas/Relaciones por tipo - Más vibrantes y distinguibles */
+    --graph-edge-default: #90a4ae; /* Gris azulado claro - Por defecto */
+    --graph-edge-co-occurs: #ab47bc; /* Morado material - Coocurrencia */
+    --graph-edge-has-topic: #ffc107; /* Amarillo dorado - Tiene tema */
+    --graph-edge-in-community: #9c27b0; /* Morado vibrante - En comunidad */
+    --graph-edge-highlight: #ff1744; /* Rojo intenso - Resaltado */
+    --graph-edge-active: #2196f3; /* Azul brillante - Activo */
+
+    /* Opacidades para dimming */
+    --graph-dimmed-opacity: 0.15; /* Opacidad para elementos no conectados */
+    /* Foco en el grafo de comunidades: sombreado mucho más intenso (nodos y
+       aristas por separado; las aristas, que se cruzan por miles, más tenues) */
+    --graph-communities-dimmed-edges-opacity: 0.06;
+    --graph-communities-dimmed-nodes-opacity: 0.08;
+
+    /* Comunidad expandida (foco de exploración): atenuación de las burbujas
+       vecinas NO expandidas y de sus aristas (agregadas) mientras se explora. */
+    --graph-communities-focus-node-opacity: 0.35;
+    --graph-communities-focus-edge-opacity: 0.12;
+
+    /* Colores para paths múltiples (10 colores distintos) */
+    --graph-path-1: #ff4d4f; /* Rojo */
+    --graph-path-2: #1677ff; /* Azul */
+    --graph-path-3: #52c41a; /* Verde */
+    --graph-path-4: #faad14; /* Naranja */
+    --graph-path-5: #722ed1; /* Morado */
+    --graph-path-6: #13c2c2; /* Cyan */
+    --graph-path-7: #eb2f96; /* Rosa */
+    --graph-path-8: #a0d911; /* Verde lima */
+    --graph-path-9: #fa541c; /* Naranja rojizo */
+    --graph-path-10: #2f54eb; /* Azul violeta */
+
+    /* Fondo del canvas */
+    --graph-canvas-bg: #ffffff; /* Blanco */
+    --graph-canvas-border: #dbdbdb; /* Gris claro */
+    --color-modal-delete-hover-bg: rgba(0, 0, 0, 0.08);
+    --color-text-on-danger: #ffffff;
+    /* FE18: link-type tags use the theme info color (was hardcoded #3273dc in both themes) */
+    --color-tag-link: var(--color-info);
+
+    /* ===================================================================
+       Colores Específicos para Componentes (mejor contraste)
+       =================================================================== */
+
+    /* Entity type colors para badges y highlights */
+    --entity-color-person: #2c7a4f; /* Verde bosque oscuro - PERSON/PER */
+    --entity-color-org: #1e5a8e; /* Azul oscuro - ORG */
+    --entity-color-gpe: #b8860b; /* Amarillo dorado oscuro - GPE */
+    --entity-color-loc: #c41e3a; /* Rojo oscuro - LOC */
+    --entity-color-date: #008b8b; /* Cyan oscuro - DATE */
+    --entity-color-event: #c41e3a; /* Rojo oscuro - EVENT/CRIME */
+    --entity-color-email: #0066cc; /* Azul medio - EMAIL */
+    --entity-color-phone: #663399; /* Morado oscuro - PHONE */
+    --entity-color-dni: #d2691e; /* Naranja oscuro - DNI_ES */
+    --entity-color-iban: #0f7864; /* Verde azulado oscuro - IBAN_ES */
+    --entity-color-default: #5a4a9f; /* Morado grisáceo - Default */
+
+    /* Graph node colors para entidades específicas */
+    --graph-node-date: #757575; /* Gris medio - DATE nodes */
+    --graph-node-phone: #7b1fa2; /* Morado material oscuro - PHONE */
+    --graph-node-iban: #00897b; /* Teal oscuro - IBAN_ES */
+    --graph-node-dni: #e64a19; /* Naranja oscuro - DNI_ES */
+    --graph-node-swift: #0277bd; /* Azul oscuro - SWIFT_BIC */
+    /* Tipos que faltaban: sin color propio caían todos al gris por defecto */
+    --graph-node-money: #00838f; /* Teal - MONEY */
+    --graph-node-number: #7986cb; /* Índigo - NUMBER */
+    --graph-node-office: #5e35b1; /* Violeta - PUBLIC_OFFICE */
+    --graph-node-event: #d81b60; /* Carmesí - EVENT */
+    --graph-node-product: #c0ca33; /* Lima - PRODUCT */
+    --graph-node-cif: #795548; /* Marrón - CIF_ES / CIF / NIF */
+    --graph-node-vat: #8d6e63; /* Marrón claro - VAT_ES */
+
+    /* Graph edge colors específicos */
+    --graph-edge-base: #424242; /* Gris oscuro - Base edges */
+    --graph-edge-co-occurs-alt: #6a1b9a; /* Morado oscuro - CO_OCCURS alternativo */
+    --graph-edge-has-topic-alt: #f57c00; /* Naranja oscuro - HAS_TOPIC alternativo */
+
+    /* Panel y detalle backgrounds con mejor contraste */
+    --color-detail-panel-bg: #f8f9fa; /* Gris muy claro - Paneles de detalle */
+    --color-detail-panel-border: #c8d0d8; /* Gris medio - Bordes de paneles */
+    --color-filter-panel-bg: #e8eef2; /* Gris azulado claro - Paneles de filtro */
+
+    /* Canvas y canvas overlays */
+    --color-canvas-stroke: #e0e0e0; /* Gris claro - Strokes de canvas */
+    --color-canvas-focus-stroke: #ffffff; /* Blanco - Focus stroke */
+
+    /* Shadows y overlays */
+    --color-shadow-light: rgba(0, 0, 0, 0.1); /* Sombra ligera */
+    --color-shadow-medium: rgba(0, 0, 0, 0.15); /* Sombra media */
+    --color-overlay-dark: rgba(0, 0, 0, 0.05); /* Overlay oscuro sutil */
+
+    /* Chat export colors */
+    --color-chat-export-bg: #f4faf7; /* Fondo chat export */
+    --color-chat-export-text: #1a3e2e; /* Texto chat export */
+    --color-chat-export-meta: #436654; /* Metadata chat export */
+    --color-chat-user-bubble: #e3f2e9; /* Burbuja usuario */
+    --color-chat-assistant-bubble: #e8f0f7; /* Burbuja asistente */
+    --color-chat-footer-text: #5a7a6a; /* Texto footer chat */
+}
+
+.tag.is-link {
+    background-color: var(--color-tag-link);
+    color: var(--color-info-contrast);
+    border-color: var(--color-tag-link);
+}
+
+/* ===================================================================
+   Tema Oscuro
+   =================================================================== */
+
+.theme-dark {
+    --color-bg: #0e1613;
+    --color-surface: #1a2621;
+    --color-surface-alt: #22332c;
+    --color-border: #2a3d34;
+    --color-border-strong: #3a5a4d;
+    --color-text: #d9f2e5;
+    --color-text-strong: #f0fff5;
+    --color-text-soft: #9ab8ad;
+    --color-text-faint: #7aa491;
+    --color-placeholder: #7aa491;
+    --color-accent: #00b088;
+    --color-accent-strong: #007d5c;
+    --color-accent-hover: #00967a;
+    --color-accent-soft: #1e3a30;
+    --color-accent-contrast: #ffffff;
+    --color-highlight: #34d0a8;
+    --color-danger: #e66d6d;
+    --color-warning: #f1b800;
+    --color-info: #3cbdd2;
+    /* Status button variants in dark (FE18): border slightly darker, dark text
+       on the light-ish dark-theme status colors for AA contrast */
+    --color-info-border: #2ea3b6;
+    --color-info-contrast: #0e1613;
+    --color-danger-border: #cf5a5a;
+    --color-danger-contrast: #0e1613;
+    --color-warning-border: #cc9c00;
+    --color-warning-contrast: #0e1613;
+    --graph-label-color: var(--color-text);
+    --chart-color-1: #3dd598;
+    --chart-color-2: #6ab1ff;
+    --chart-color-3: #ff66a6;
+    --chart-color-4: #a67bff;
+    --chart-color-5: #ffd166;
+    --chart-color-6: #ff8c42;
+    --chart-color-7: #8ca0ff;
+    --chart-color-8: #5ed4b3;
+    --chart-color-9: #ff9a5a;
+    --chart-color-10: #48e5c2;
+    --chart-color-11: #d59bf6;
+    --chart-color-12: #ffc971;
+    --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent);
+    --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px -2px rgba(0, 0, 0, 0.35);
+
+    /* Colores adicionales para tema oscuro — GC-dark */
+    --color-bg2: #22332c;
+    --color-primary: #00b088;
+    --color-bg-tooltip: #1a2621;
+    --color-separator: #2a3d34;
+    --color-input-bg: #1a2621;
+    --color-modal-backdrop: rgba(5, 9, 8, 0.7);
+    --color-shadow: rgba(0, 0, 0, 0.4);
+
+    /* Colores de estado para tema oscuro */
+    --color-success: #3dd598;
+    --color-success-bg: #1a3d2e;
+    --color-error: #e66d6d;
+    --color-error-bg: #3d1a1a;
+    --color-warning-bg: #3d3520;
+    --color-info-bg: #1a2f3d;
+
+    /* Estados de componentes en oscuro */
+    --color-hover: #22332c;
+    --color-selected: #1e3a30;
+    --color-disabled: #4a4a4a;
+    --color-disabled-bg: #1a1a1a;
+
+    /* Tablas en oscuro */
+    --color-table-header: #22332c;
+    --color-table-row-even: #1a2621;
+    --color-table-row-hover: #1e3a30;
+    --color-table-border: #2a3d34;
+
+    /* Paneles en oscuro */
+    --color-panel-header: #22332c;
+    --color-box-highlight: #2a3d2a;
+    --color-divider: #2a3d34;
+
+    /* ===================================================================
+       Colores para Grafos en Tema Oscuro
+       =================================================================== */
+
+    /* Nodos por tipo (brillantes y vibrantes para tema oscuro) */
+    --graph-node-entity: #ffaa00; /* Naranja neón */
+    --graph-node-chunk: #00e5ff; /* Cyan neón */
+    --graph-node-document: #69f0ae; /* Verde lima neón */
+    --graph-node-topic: #ffd740; /* Amarillo neón */
+    --graph-node-community: #d946ef; /* Morado neón - Comunidades */
+    --graph-node-person: #66bb6a; /* Verde brillante */
+    --graph-node-org: #42a5f5; /* Azul cielo brillante */
+    --graph-node-gpe: #ffb74d; /* Naranja suave brillante */
+    --graph-node-loc: #ec407a; /* Rosa brillante */
+    --graph-node-email: #ffa726; /* Naranja brillante */
+    --graph-node-default: #b0bec5; /* Gris claro azulado */
+    /* Tipos específicos (el tema oscuro no los definía: caían al gris) */
+    --graph-node-date: #bdbdbd; /* Gris claro - DATE */
+    --graph-node-phone: #ba68c8; /* Lila - PHONE */
+    --graph-node-iban: #4db6ac; /* Turquesa - IBAN_ES */
+    --graph-node-dni: #ff8a65; /* Coral - DNI_ES */
+    --graph-node-swift: #4fc3f7; /* Azul claro - SWIFT_BIC */
+    --graph-node-money: #4dd0e1; /* Cian claro - MONEY */
+    --graph-node-number: #9fa8da; /* Periwinkle - NUMBER */
+    --graph-node-office: #b39ddb; /* Lavanda - PUBLIC_OFFICE */
+    --graph-node-event: #f06292; /* Rosa fuerte - EVENT */
+    --graph-node-product: #dce775; /* Lima claro - PRODUCT */
+    --graph-node-cif: #bcaaa4; /* Arena - CIF_ES / CIF / NIF */
+    --graph-node-vat: #a1887f; /* Topo - VAT_ES */
+
+    /* Estados interactivos (neón para máxima visibilidad) */
+    --graph-node-selected: #ff2366; /* Rosa neón - Seleccionado */
+    --graph-node-hover: #ffeb3b; /* Amarillo neón - Hover */
+    --graph-node-focus: #448aff; /* Azul neón - Foco */
+    --graph-node-origin: #ff5252; /* Rojo brillante */
+    --graph-node-destination: #40c4ff; /* Azul cyan brillante */
+
+    /* Bordes neón para oscuro */
+    --graph-node-border: #42a5f5; /* Azul brillante */
+    --graph-node-border-selected: #ff2366; /* Rosa neón */
+    --graph-node-border-highlight: #ffeb3b; /* Amarillo neón */
+
+    /* Aristas brillantes y distinguibles en oscuro */
+    --graph-edge-default: #64748b; /* Gris azulado medio */
+    --graph-edge-co-occurs: #ba68c8; /* Morado brillante */
+    --graph-edge-has-topic: #ffd740; /* Amarillo neón */
+    --graph-edge-in-community: #d946ef; /* Morado neón */
+    --graph-edge-highlight: #ff2366; /* Rosa neón - Resaltado */
+    --graph-edge-active: #42a5f5; /* Azul brillante - Activo */
+
+    /* Opacidades para dimming en oscuro */
+    --graph-dimmed-opacity: 0.12; /* Más tenue en oscuro */
+    /* Foco en comunidades (oscuro): un punto más tenues que en claro */
+    --graph-communities-dimmed-edges-opacity: 0.05;
+    --graph-communities-dimmed-nodes-opacity: 0.07;
+
+    /* Comunidad expandida (foco de exploración, oscuro) */
+    --graph-communities-focus-node-opacity: 0.3;
+    --graph-communities-focus-edge-opacity: 0.1;
+
+    /* Paths (colores ajustados para oscuro) */
+    --graph-path-1: #ff6b6b;
+    --graph-path-2: #4dabf7;
+    --graph-path-3: #69db7c;
+    --graph-path-4: #ffd43b;
+    --graph-path-5: #9775fa;
+    --graph-path-6: #3bc9db;
+    --graph-path-7: #f783ac;
+    --graph-path-8: #a9e34b;
+    --graph-path-9: #ff8787;
+    --graph-path-10: #748ffc;
+
+    /* Canvas en oscuro */
+    --graph-canvas-bg: #1a1a1a; /* Gris muy oscuro */
+    --graph-canvas-border: #374151; /* Gris medio */
+    --color-modal-delete-hover-bg: rgba(255, 255, 255, 0.1);
+    --color-text-on-danger: #ffffff;
+    /* FE18: inherits var(--color-info) resolution from :root — no hardcoded duplicate */
+
+    /* ===================================================================
+       Colores Específicos para Componentes en Tema Oscuro
+       =================================================================== */
+
+    /* Entity type colors brillantes para tema oscuro */
+    --entity-color-person: #66bb6a; /* Verde brillante - PERSON/PER */
+    --entity-color-org: #42a5f5; /* Azul cielo - ORG */
+    --entity-color-gpe: #ffd54f; /* Amarillo brillante - GPE */
+    --entity-color-loc: #ef5350; /* Rojo brillante - LOC */
+    --entity-color-date: #26c6da; /* Cyan brillante - DATE */
+    --entity-color-event: #ef5350; /* Rojo brillante - EVENT/CRIME */
+    --entity-color-email: #5c9cff; /* Azul brillante - EMAIL */
+    --entity-color-phone: #ab47bc; /* Morado brillante - PHONE */
+    --entity-color-dni: #ff7043; /* Naranja brillante - DNI_ES */
+    --entity-color-iban: #26a69a; /* Teal brillante - IBAN_ES */
+    --entity-color-default: #9575cd; /* Morado brillante - Default */
+
+    /* Graph node colors brillantes para tema oscuro */
+    --graph-node-date: #b0b0b0; /* Gris claro - DATE nodes */
+    --graph-node-phone: #ba68c8; /* Morado brillante - PHONE */
+    --graph-node-iban: #4db6ac; /* Teal brillante - IBAN_ES */
+    --graph-node-dni: #ff8a65; /* Naranja brillante - DNI_ES */
+    --graph-node-swift: #4fc3f7; /* Azul brillante - SWIFT_BIC */
+
+    /* Graph edge colors brillantes */
+    --graph-edge-base: #9e9e9e; /* Gris claro - Base edges */
+    --graph-edge-co-occurs-alt: #ba68c8; /* Morado brillante - CO_OCCURS alternativo */
+    --graph-edge-has-topic-alt: #ffb74d; /* Naranja brillante - HAS_TOPIC alternativo */
+
+    /* Panel y detalle backgrounds para tema oscuro */
+    --color-detail-panel-bg: #1c342c; /* Verde oscuro - Paneles de detalle */
+    --color-detail-panel-border: #3a6a55; /* Verde medio - Bordes de paneles */
+    --color-filter-panel-bg: #1f3d35; /* Verde azulado oscuro - Paneles de filtro */
+
+    /* Canvas y canvas overlays para tema oscuro */
+    --color-canvas-stroke: #4a4a4a; /* Gris medio - Strokes de canvas */
+    --color-canvas-focus-stroke: #ffffff; /* Blanco - Focus stroke */
+
+    /* Shadows y overlays para tema oscuro */
+    --color-shadow-light: rgba(0, 0, 0, 0.3); /* Sombra ligera */
+    --color-shadow-medium: rgba(0, 0, 0, 0.4); /* Sombra media */
+    --color-overlay-dark: rgba(255, 255, 255, 0.05); /* Overlay claro sutil */
+
+    /* Chat export colors para tema oscuro */
+    --color-chat-export-bg: #0f1915; /* Fondo chat export */
+    --color-chat-export-text: #d9f2e5; /* Texto chat export */
+    --color-chat-export-meta: #8ab49a; /* Metadata chat export */
+    --color-chat-user-bubble: #1a3d2e; /* Burbuja usuario */
+    --color-chat-assistant-bubble: #1a2f3d; /* Burbuja asistente */
+    --color-chat-footer-text: #7aa491; /* Texto footer chat */
+}
+
+.theme-dark .tag.is-link {
+    background-color: var(--color-tag-link);
+    color: var(--color-info-contrast);
+    border-color: var(--color-tag-link);
+}
+
+/* =====================================================================
+   GC Patrones institucionales — reinterpretación de gc-estilos.css
+   Re-skin + patrones, no importación literal (ver spec §5.3)
+   ===================================================================== */
+
+/* Título de sección — banda amarilla GC (fct-titulo reinterpretado) */
+.gc-section-title {
+    background: #f1b800;
+    color: #1f1f1e;
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 12px 15px;
+    border-radius: 0;
+    line-height: 1.2;
+}
+
+/* Chip/tag GC — bloque verde institucional */
+.gc-tag {
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+    text-transform: uppercase;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    border-radius: 0;
+    padding: 0.25em 0.6em;
+    line-height: 1.4;
+}
+.gc-tag:hover {
+    background: var(--color-accent-hover);
+    color: var(--color-accent-contrast);
+}
+
+/* Input GC — nitidez institucional */
+.gc-input {
+    border-radius: 0;
+    border-color: var(--color-border);
+}
+.gc-input:focus {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px rgba(0, 125, 92, 0.15);
+}
+
+/* Bulma overrides — GC institutional chrome (orden después de @import) */
+.button.is-primary,
+.button.is-link,
+.button.is-success {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-accent-contrast);
+    border-radius: 0;
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+.button.is-primary:hover,
+.button.is-link:hover,
+.button.is-success:hover {
+    background: var(--color-accent-hover);
+    border-color: var(--color-accent-hover);
+}
+.button.is-light,
+.button:not(.is-primary):not(.is-link):not(.is-success):not(.is-info):not(.is-danger):not(.is-warning) {
+    border-radius: 0;
+}
+.button.is-small.is-light:hover,
+.button.is-light:hover {
+    border-color: #f1b800;
+    background: #fef8d7;
+}
+
+/* Tags GC — override Bulma tags hacia bloque verde */
+.tag {
+    border-radius: 0;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+.tag.is-primary,
+.tag.is-success,
+.tag.is-info {
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+    text-transform: uppercase;
+    font-size: 12px;
+}
+
+/* Inputs GC — radius 0 y foco verde */
+.input,
+.textarea,
+.select select {
+    border-radius: 0;
+    font-family: var(--font-body);
+}
+.input:focus,
+.textarea:focus,
+.select select:focus {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px rgba(0, 125, 92, 0.15);
+}
+
+/* Cards/boxes — mantener affordance pero borde GC */
+.box,
+.card {
+    border-radius: var(--radius-md);
+}
+.modal-card,
+.modal-content {
+    border-radius: 0;
+}
+
+/* Paginación GC */
+.pagination .pagination-link,
+.pagination .pagination-previous,
+.pagination .pagination-next {
+    border-radius: 0;
+    border-color: var(--color-border);
+    color: var(--color-text);
+}
+.pagination .pagination-link.is-current {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-accent-contrast);
+}
+.pagination .pagination-link:hover,
+.pagination .pagination-previous:hover,
+.pagination .pagination-next:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+}
+
+/* Títulos GC — Montserrat hierarchy */
+.title,
+.subtitle,
+h1, h2, h3 {
+    font-family: var(--font-display);
+}
+.title {
+    font-weight: 700;
+}
+.subtitle {
+    font-weight: 500;
+}
+
+/* Altura completa */
+html,
+body,
+#root {
+    height: 100%;
+    width: 100%;
+}
+
+body {
+    background: var(--color-bg);
+    color: var(--color-text);
+    -webkit-font-smoothing: antialiased;
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.title,
+.subtitle,
+.label,
+.modal-card-title,
+.panel .panel-heading {
+    color: var(--color-text-strong) !important;
+    font-family: var(--font-display);
+}
+
+/* Fix for invisible text in light mode, see issue #123 */
+.content strong {
+    color: var(--color-text-strong) !important;
+}
+
+
+.modal-card,
+.modal-content {
+    background: var(--color-surface);
+    color: var(--color-text);
+    border-radius: 0;
+    box-shadow: var(--shadow-soft);
+    border: 1px solid var(--color-border);
+}
+.theme-dark .modal-card,
+.theme-dark .modal-content {
+    background: var(--color-surface);
+    color: var(--color-text);
+    border-color: var(--color-border);
+}
+
+.modal-card-head,
+.modal-card-foot {
+    background: var(--color-surface-alt);
+    border-color: var(--color-border);
+    color: var(--color-text);
+}
+.theme-dark .modal-card-head,
+.theme-dark .modal-card-foot {
+    background: var(--color-surface-alt);
+    border-color: var(--color-border);
+    color: var(--color-text);
+}
+
+.modal-card-body {
+    background: var(--color-surface);
+    color: var(--color-text);
+}
+.modal-card-body .content,
+.modal-card-body p,
+.modal-card-body li,
+.modal-card-body strong,
+.modal-card-body em,
+.modal-card-body code {
+    color: var(--color-text);
+}
+
+.modal-background {
+    background-color: var(--color-modal-backdrop);
+}
+.theme-dark .modal-background {
+    background-color: var(--color-modal-backdrop);
+}
+
+.modal-card .delete {
+    background: transparent;
+    transition: transform var(--trans-fast), background var(--trans-fast);
+}
+.modal-card .delete:hover {
+    transform: scale(1.05);
+    background: var(--color-modal-delete-hover-bg);
+}
+
+.has-text-grey {
+    color: var(--color-text-soft) !important;
+}
+.theme-dark .has-text-grey {
+    color: var(--color-text-soft) !important;
+}
+.app-root {
+    min-height: 100vh;
+    width: 100%;
+    background: var(--color-bg);
+}
+
+/* Scrollbars (soporte moderno) */
+body {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-accent) var(--color-bg-alt);
+}
+body::-webkit-scrollbar {
+    width: 10px;
+}
+body::-webkit-scrollbar-track {
+    background: var(--color-bg-alt);
+}
+body::-webkit-scrollbar-thumb {
+    background: linear-gradient(var(--color-accent), var(--color-accent-hover));
+    border-radius: 6px;
+}
+
+/* Navbar */
+.navbar {
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface);
+    transition: background var(--trans-fast), border-color var(--trans-fast);
+}
+.theme-dark .navbar {
+    background: var(--color-surface);
+}
+.navbar .navbar-item,
+.navbar .navbar-link {
+    color: var(--color-text-soft);
+}
+.navbar .navbar-item:hover,
+.navbar .navbar-link:hover {
+    background: var(--color-accent-soft);
+    color: var(--color-text);
+}
+.theme-dark .navbar .navbar-item:hover {
+    background: var(--color-surface-alt);
+}
+.navbar-separator {
+    display: inline-block;
+    width: 1px;
+    height: 24px;
+    background: var(--color-border);
+    margin: 0 0.75rem;
+}
+.theme-dark .navbar-separator {
+    background: var(--color-border-strong);
+}
+.navbar .app-global-search {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Botones */
+.button {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+    color: var(--color-text);
+    transition: background var(--trans-fast), color var(--trans-fast), border-color var(--trans-fast),
+        box-shadow var(--trans-fast);
+}
+.button:hover {
+    background: var(--color-hover);
+    border-color: var(--color-border-strong);
+}
+.theme-dark .button {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+    color: var(--color-text);
+}
+.theme-dark .button:hover {
+    background: var(--color-hover);
+    border-color: var(--color-border-strong);
+}
+.button.is-primary,
+.button.is-link,
+.button.is-success {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-accent-contrast);
+}
+/* Asegurar contraste en dark para primarios incluso si Bulma aplica overrides */
+.theme-dark .button.is-primary,
+.theme-dark .button.is-link,
+.theme-dark .button.is-success {
+    color: var(--color-accent-contrast);
+}
+.button.is-primary:hover,
+.button.is-link:hover,
+.button.is-success:hover {
+    background: var(--color-accent-hover);
+    border-color: var(--color-accent-hover);
+}
+/* Button variants — info (blue), danger (red), warning (orange).
+   FE18: colors come from theme variables (see --color-*-border/-contrast above),
+   so both themes stay contrast-correct. No !important needed: this stylesheet is
+   imported after Bulma and matches its specificity (.button.is-info = 0-2-0),
+   so our rules win the cascade order. */
+.button.is-info,
+.button.is-info:hover,
+.button.is-info:active {
+    background-color: var(--color-info);
+    border-color: var(--color-info-border);
+    color: var(--color-info-contrast);
+}
+.button.is-danger,
+.button.is-danger:hover,
+.button.is-danger:active {
+    background-color: var(--color-danger);
+    border-color: var(--color-danger-border);
+    color: var(--color-danger-contrast);
+}
+.button.is-warning,
+.button.is-warning:hover,
+.button.is-warning:active {
+    background-color: var(--color-warning);
+    border-color: var(--color-warning-border);
+    color: var(--color-warning-contrast);
+}
+.button.is-light {
+    background: var(--color-accent-soft);
+    color: var(--color-text);
+    border-color: var(--color-border);
+}
+.theme-dark .button.is-light {
+    background: var(--color-surface-alt);
+    color: var(--color-text);
+}
+
+/* Global focus visibility (FE16): theme-aware outline on every focusable element.
+   Buttons and Bulma form controls keep their own focus ring below. */
+:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.input:focus-visible,
+.textarea:focus-visible,
+.select select:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.button:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+/* Tags */
+.tag.is-info {
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+}
+.theme-dark .tag.is-info {
+    background: var(--color-highlight);
+    color: var(--color-surface-alt);
+}
+.tag.is-primary,
+.tag.is-success {
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+}
+.tag.is-danger {
+    background: var(--color-danger);
+    color: var(--color-text-on-danger);
+}
+.tag.is-light {
+    background: var(--color-surface-alt);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+}
+.theme-dark .tag.is-light {
+    background: var(--color-surface-alt);
+    color: var(--color-text);
+    border: 1px solid var(--color-border-strong);
+}
+
+/* AA contrast fix — GC reskin dark: white text on #00b088 fails (2.78:1).
+   Keep --color-accent at #00b088 for general surfaces, but chips/tags
+   with white text stay on --color-accent-strong (#007d5c → 5.14:1). */
+.theme-dark .gc-tag,
+.theme-dark .tag.is-primary,
+.theme-dark .tag.is-success,
+.theme-dark .button.is-primary,
+.theme-dark .button.is-link,
+.theme-dark .button.is-success {
+    background: var(--color-accent-strong);
+    background-color: var(--color-accent-strong);
+    border-color: var(--color-accent-strong);
+    color: #ffffff;
+}
+.theme-dark .gc-tag:hover,
+.theme-dark .tag.is-primary:hover,
+.theme-dark .tag.is-success:hover,
+.theme-dark .button.is-primary:hover,
+.theme-dark .button.is-link:hover,
+.theme-dark .button.is-success:hover {
+    background: #00684d;
+    background-color: #00684d;
+    border-color: #00684d;
+    color: #ffffff;
+}
+
+/* Links */
+a {
+    color: var(--color-accent);
+}
+a:hover {
+    color: var(--color-accent-hover);
+}
+.theme-dark a {
+    color: var(--color-highlight);
+}
+.theme-dark a:hover {
+    color: var(--color-accent);
+}
+
+/* Formularios */
+input.input,
+select.select,
+textarea.textarea {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    transition: border-color var(--trans-fast), background var(--trans-fast);
+}
+input.input:focus,
+select.select:focus,
+textarea.textarea:focus {
+    border-color: var(--color-accent);
+    box-shadow: var(--focus-ring);
+}
+.theme-dark input.input,
+.theme-dark select.select,
+.theme-dark textarea.textarea {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+    color: var(--color-text);
+}
+.theme-dark input.input:focus {
+    background: var(--color-surface-alt);
+}
+
+/* Placeholders con mejor visibilidad */
+input.input::placeholder,
+select.select::placeholder,
+textarea.textarea::placeholder {
+    color: var(--color-placeholder);
+    opacity: 1; /* Firefox */
+}
+
+input.input::-webkit-input-placeholder,
+select.select::-webkit-input-placeholder,
+textarea.textarea::-webkit-input-placeholder {
+    color: var(--color-placeholder);
+}
+
+input.input::-moz-placeholder,
+select.select::-moz-placeholder,
+textarea.textarea::-moz-placeholder {
+    color: var(--color-placeholder);
+    opacity: 1;
+}
+
+input.input:-ms-input-placeholder,
+select.select:-ms-input-placeholder,
+textarea.textarea:-ms-input-placeholder {
+    color: var(--color-placeholder);
+}
+
+/* Placeholder en focus - un poco más tenue */
+input.input:focus::placeholder,
+select.select:focus::placeholder,
+textarea.textarea:focus::placeholder {
+    color: var(--color-text-faint);
+    opacity: 0.7;
+}
+
+.suggestion-panel {
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-soft);
+    border-radius: 6px;
+    overflow: visible;
+}
+.suggestion-panel .panel-block {
+    background: transparent;
+    color: inherit;
+    border: none;
+    width: 100%;
+    text-align: left;
+    transition: background var(--trans-fast), color var(--trans-fast);
+}
+.suggestion-panel .panel-block:hover,
+.suggestion-panel .panel-block:focus {
+    background: var(--color-accent-soft);
+    color: var(--color-text);
+}
+.theme-dark .suggestion-panel .panel-block:hover,
+.theme-dark .suggestion-panel .panel-block:focus {
+    background: var(--color-surface-alt);
+    color: var(--color-text);
+}
+
+/* Panels / Boxes */
+.box {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-soft);
+    transition: background var(--trans-fast), border-color var(--trans-fast);
+}
+.theme-dark .box {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+}
+
+/* Ensure good contrast for text inside boxes */
+.box strong,
+.box .has-text-weight-bold,
+.box .has-text-weight-semibold {
+    color: var(--color-text-strong) !important;
+}
+
+.box p,
+.box span:not(.tag):not(.icon),
+.box div:not([class]) {
+    color: var(--color-text);
+}
+
+/* Dropzone de ingesta */
+.dropzone {
+    border: 2px dashed var(--color-border);
+    padding: 1rem;
+    border-radius: 8px;
+    text-align: center;
+    background: var(--color-surface-alt);
+    color: var(--color-text-soft);
+    transition: background var(--trans-fast), border-color var(--trans-fast);
+}
+.dropzone:hover {
+    border-color: var(--color-accent);
+    color: var(--color-text);
+}
+.theme-dark .dropzone {
+    border-color: var(--color-border);
+    background: var(--color-surface-alt);
+}
+.theme-dark .dropzone:hover {
+    border-color: var(--color-accent);
+}
+.file-input-hidden {
+    display: none;
+}
+
+/* Dropdown (Bulma component override) */
+.dropdown-menu {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    box-shadow: var(--shadow-soft);
+}
+
+.theme-dark .dropdown-menu {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+}
+
+.dropdown-content {
+    background: var(--color-surface) !important;
+    border-radius: 8px;
+    box-shadow: var(--shadow-soft);
+}
+
+.theme-dark .dropdown-content {
+    background: var(--color-surface) !important;
+}
+
+.dropdown-item,
+a.dropdown-item {
+    background: var(--color-surface) !important;
+    color: var(--color-text) !important;
+    transition: background var(--trans-fast), color var(--trans-fast);
+}
+
+.dropdown-item:hover,
+a.dropdown-item:hover {
+    background: var(--color-hover) !important;
+    color: var(--color-text) !important;
+}
+
+.theme-dark .dropdown-item,
+.theme-dark a.dropdown-item {
+    background: var(--color-surface) !important;
+    color: var(--color-text) !important;
+}
+
+.theme-dark .dropdown-item:hover,
+.theme-dark a.dropdown-item:hover {
+    background: var(--color-hover) !important;
+    color: var(--color-text) !important;
+}
+
+.dropdown-item.is-active,
+a.dropdown-item.is-active {
+    background: var(--color-accent-soft) !important;
+    color: var(--color-text-strong) !important;
+}
+
+.theme-dark .dropdown-item.is-active,
+.theme-dark a.dropdown-item.is-active {
+    background: var(--color-accent-soft) !important;
+    color: var(--color-text-strong) !important;
+}
+
+/* Progreso */
+progress.progress {
+    height: 6px;
+    border-radius: 4px;
+    overflow: hidden;
+}
+progress.progress::-webkit-progress-bar {
+    background: var(--color-bg-alt);
+}
+progress.progress::-webkit-progress-value {
+    background: linear-gradient(90deg, var(--color-accent), var(--color-highlight));
+}
+.theme-dark progress.progress::-webkit-progress-bar {
+    background: var(--color-surface-alt);
+}
+
+/* Highlight de selección */
+::selection {
+    background: var(--color-highlight);
+    color: var(--color-accent-contrast);
+}
+
+/* Pequeños ajustes de tablas/listas (futuras) */
+/* Tablas */
+table,
+.table {
+    background: var(--color-surface);
+    color: var(--color-text);
+}
+
+.theme-dark table,
+.theme-dark .table {
+    background: var(--color-surface);
+    color: var(--color-text);
+}
+
+thead,
+.table thead {
+    background: var(--color-table-header);
+    color: var(--color-text-strong);
+}
+
+.theme-dark thead,
+.theme-dark .table thead {
+    background: var(--color-table-header);
+    color: var(--color-text-strong);
+}
+
+thead th,
+.table thead th {
+    color: var(--color-text-strong) !important;
+    border-color: var(--color-table-border);
+}
+
+tbody td,
+.table tbody td,
+tbody th,
+.table tbody th {
+    color: var(--color-text);
+    border-color: var(--color-table-border);
+    background: var(--color-surface);
+}
+
+.theme-dark tbody td,
+.theme-dark .table tbody td,
+.theme-dark tbody th,
+.theme-dark .table tbody th {
+    color: var(--color-text);
+    border-color: var(--color-table-border);
+    background: var(--color-surface);
+}
+
+tr:hover td,
+.table tr:hover td,
+tr:hover th,
+.table tr:hover th {
+    background: var(--color-table-row-hover);
+}
+
+.theme-dark tr:hover td,
+.theme-dark .table tr:hover td,
+.theme-dark tr:hover th,
+.theme-dark .table tr:hover th {
+    background: var(--color-table-row-hover);
+}
+
+/* Striped tables */
+.table.is-striped tbody tr:nth-child(even),
+tbody tr:nth-child(even) {
+    background: var(--color-table-row-even);
+}
+
+.theme-dark .table.is-striped tbody tr:nth-child(even),
+.theme-dark tbody tr:nth-child(even) {
+    background: var(--color-table-row-even);
+}
+
+/* Utilidades */
+.bg-accent-soft {
+    background: var(--color-accent-soft) !important;
+}
+.text-accent {
+    color: var(--color-accent) !important;
+}
+.bordered {
+    border: 1px solid var(--color-border);
+}
+
+/* Animación suave al cambiar de tema */
+html * {
+    transition: background-color var(--trans-fast), color var(--trans-fast), border-color var(--trans-fast);
+}
+
+/* Botón flotante de ayuda */
+.help-fab {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    width: 2rem;
+    height: 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9rem;
+    box-shadow: var(--shadow-soft);
+}
+.help-fab:hover {
+    background: var(--color-accent-hover);
+}
+
+/* Spinner simple (chat pensamiento) */
+.spinner-inline {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--color-accent-soft);
+    border-top-color: var(--color-accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 6px;
+}
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Marca y logo */
+.app-brand {
+    font-weight: 700 !important;
+    letter-spacing: 0.5px;
+    font-size: 1.05rem;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding-right: 1rem;
+    position: relative;
+}
+.app-brand::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    top: 25%;
+    bottom: 25%;
+    width: 1px;
+    background: var(--color-border);
+}
+.theme-dark .app-brand::after {
+    background: var(--color-border-strong);
+}
+.app-brand-badge {
+    background: linear-gradient(135deg, var(--color-accent), var(--color-highlight));
+    color: var(--color-accent-contrast);
+    padding: 2px 8px 3px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+.app-logo {
+    height: 42px;
+    width: auto;
+    display: block;
+    border-radius: 4px;
+    object-fit: contain;
+}
+.app-logo-placeholder {
+    width: 42px;
+    height: 42px;
+    border-radius: 4px;
+    background: var(--color-accent-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: var(--color-accent);
+}
+
+/* Ajustes específicos para el canvas (grafos) */
+canvas {
+    outline: none;
+}
+
+/* Etiquetas de grafo reutilizan variable ya definida */
+.graph-label {
+    color: var(--graph-label-color);
+}
+
+/* =====================================================================
+   Layout with Sidebar
+   ===================================================================== */
+
+/* Main content area when sidebar is present */
+.main-content-with-sidebar {
+    margin-left: 60px; /* Width of collapsed sidebar */
+    min-height: calc(100vh - 52px); /* Viewport height - navbar height */
+    transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Page container for consistent spacing — GC container 1300px */
+.page-container {
+    padding: 2rem;
+    max-width: 1300px;
+    margin: 0 auto;
+}
+
+.page-header {
+    margin-bottom: 2rem;
+}
+
+.page-header .title {
+    margin-bottom: 0.5rem !important;
+}
+
+.page-header .subtitle {
+    color: var(--color-text-soft) !important;
+    font-size: 1rem;
+}
+
+/* Adjustments for various page elements */
+
+/* Additional color variables for sidebar and new components */
+/* (Already defined above in :root and .theme-dark) */
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .main-content-with-sidebar {
+        margin-left: 0;
+    }
+
+    .page-container {
+        padding: 1rem;
+    }
+}
+
+/* Timeline specific styles */
+.timeline-container {
+    position: relative;
+    padding-left: 2rem;
+}
+
+.timeline-item {
+    position: relative;
+}
+
+.timeline-item::before {
+    content: "";
+    position: absolute;
+    left: -1.5rem;
+    top: 0.5rem;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background-color: var(--color-accent);
+    border: 2px solid var(--color-surface);
+    box-shadow: 0 0 0 2px var(--color-accent);
+}
+
+.timeline-item:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: -1.06rem;
+    top: 1.5rem;
+    width: 2px;
+    height: calc(100% + 1rem);
+    background-color: var(--color-border);
+}
+
+/* ===================================================================
+   Vis-Timeline Component Overrides (for theme support)
+   =================================================================== */
+
+/* Timeline container */
+.vis-timeline {
+    background: var(--color-surface) !important;
+    color: var(--color-text) !important;
+    border-color: var(--color-border) !important;
+}
+
+/* Timeline panel (time axis background) */
+.vis-panel {
+    background: var(--color-surface) !important;
+    color: var(--color-text) !important;
+}
+
+/* Time axis */
+.vis-time-axis {
+    background: var(--color-surface-alt) !important;
+    color: var(--color-text) !important;
+}
+
+.vis-time-axis .vis-text {
+    color: var(--color-text) !important;
+}
+
+.vis-time-axis .vis-grid.vis-minor,
+.vis-time-axis .vis-grid.vis-major {
+    border-color: var(--color-border) !important;
+}
+
+/* Timeline groups (left panel with entity names) */
+.vis-labelset,
+.vis-labelset .vis-label {
+    background: var(--color-surface-alt) !important;
+    color: var(--color-text-strong) !important;
+    border-color: var(--color-border) !important;
+}
+
+.vis-label .vis-inner {
+    color: var(--color-text-strong) !important;
+}
+
+/* Timeline items (events) */
+.vis-item {
+    background: var(--color-accent) !important;
+    border-color: var(--color-accent) !important;
+    color: var(--color-accent-contrast) !important;
+}
+
+.vis-item.vis-selected {
+    background: var(--color-accent-hover) !important;
+    border-color: var(--color-accent-hover) !important;
+}
+
+.vis-item .vis-item-content {
+    color: var(--color-accent-contrast) !important;
+}
+
+/* Timeline item overflow */
+.vis-item.vis-range {
+    background: var(--color-accent-soft) !important;
+    border-color: var(--color-accent) !important;
+}
+
+.vis-item.vis-box {
+    background: var(--color-accent) !important;
+    border-color: var(--color-accent) !important;
+}
+
+/* Current time line */
+.vis-current-time {
+    background-color: var(--color-error) !important;
+}
+
+/* Custom time */
+.vis-custom-time {
+    background-color: var(--color-accent) !important;
+}
+
+/* Grid lines */
+.vis-grid.vis-vertical,
+.vis-grid.vis-horizontal {
+    border-color: var(--color-border) !important;
+}
+
+.vis-grid.vis-minor {
+    border-color: var(--color-border) !important;
+    opacity: 0.3;
+}
+
+.vis-grid.vis-major {
+    border-color: var(--color-border-strong) !important;
+    opacity: 0.5;
+}
+
+/* Content area */
+.vis-content {
+    background: var(--color-surface) !important;
+}
+
+/* Tooltip */
+.vis-tooltip {
+    background: var(--color-surface) !important;
+    color: var(--color-text) !important;
+    border: 1px solid var(--color-border) !important;
+    border-radius: 6px;
+    box-shadow: var(--shadow-soft);
+    padding: 8px 12px;
+}
+
+/* Dark theme specific overrides */
+.theme-dark .vis-timeline {
+    background: var(--color-surface) !important;
+    border-color: var(--color-border) !important;
+}
+
+.theme-dark .vis-panel {
+    background: var(--color-surface) !important;
+}
+
+.theme-dark .vis-time-axis {
+    background: var(--color-surface-alt) !important;
+}
+
+.theme-dark .vis-labelset,
+.theme-dark .vis-labelset .vis-label {
+    background: var(--color-surface-alt) !important;
+    color: var(--color-text-strong) !important;
+}
+
+.theme-dark .vis-content {
+    background: var(--color-surface) !important;
+}
+
+/* =====================================================================
+   Notification Bell Styles
+   ===================================================================== */
+
+/* Shake animation for bell icon */
+@keyframes shake {
+  0%, 100% { transform: rotate(0deg); }
+  10%, 30%, 50%, 70%, 90% { transform: rotate(-10deg); }
+  20%, 40%, 60%, 80% { transform: rotate(10deg); }
+}
+
+.fa-shake {
+  animation: shake 0.5s ease-in-out infinite;
+}
+
+/* Notification dropdown scrollbar */
+.dropdown-content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.dropdown-content::-webkit-scrollbar-track {
+  background: var(--color-bg-alt);
+  border-radius: 3px;
+}
+
+.dropdown-content::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 3px;
+}
+
+.dropdown-content::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-soft);
+}
+
+/* Hover states for notification items */
+.notification-item {
+  transition: background-color 0.2s ease;
+}
+
+/* Surface hover/active colors — GC soft */
+:root {
+  --color-surface-hover: rgba(0, 125, 92, 0.06);
+  --color-surface-active: rgba(0, 125, 92, 0.10);
+}
+
+.theme-dark {
+  --color-surface-hover: rgba(255, 255, 255, 0.05);
+  --color-surface-active: rgba(255, 255, 255, 0.1);
+}
+
+/* ===================================================================
+   Overflow Prevention - Hypothesis/Investigation Pages
+   =================================================================== */
+
+/* Prevent horizontal overflow in all content areas */
+.content,
+.box,
+.card {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  word-break: break-word;
+  hyphens: auto;
+}
+
+/* Markdown content - prevent overflow from code blocks */
+.content pre {
+  overflow-x: auto;
+  max-width: 100%;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.content code {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+/* Inline code shouldn't wrap */
+.content p code,
+.content li code {
+  white-space: normal;
+}
+
+/* Tables responsive */
+.content table {
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+/* Long URLs and text in markdown */
+.content a,
+.content p,
+.content li {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+/* Ensure columns don't overflow */
+.columns {
+  overflow-x: visible;
+}
+
+/* Statistics boxes in reports */
+.columns.is-multiline {
+  margin-left: -0.75rem !important;
+  margin-right: -0.75rem !important;
+}
+
+.columns.is-multiline > .column {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+/* =====================================================================
+   Ingest page - virtualized file list
+   ===================================================================== */
+.ingest-list-container {
+  border: 1px solid var(--color-border);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.ingest-file-row {
+  display: flex;
+  align-items: center;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.875rem;
+  position: relative;
+}
+
+.ingest-file-row:hover {
+  background-color: var(--color-hover);
+}
+
+.ingest-file-row.has-error {
+  background-color: var(--color-error-bg);
+}
+
+.ingest-file-row .col-icon {
+  flex: 0 0 2rem;
+  text-align: center;
+}
+
+.ingest-file-row .col-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: 0.5rem;
+}
+
+.ingest-file-row .col-badges {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 0.25rem;
+  padding-right: 0.75rem;
+}
+
+.ingest-file-row .col-size {
+  flex: 0 0 5rem;
+  text-align: right;
+  padding-right: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--color-text-faint);
+}
+
+.ingest-file-row .col-actions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.ingest-file-row .ingest-progress-thin {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: 100%;
+  background: var(--color-border);
+}
+
+.ingest-file-row .ingest-progress-thin > .progress-fill {
+  height: 100%;
+  background: hsl(217, 71%, 53%);
+  transition: width 0.3s ease;
+}
+
+/* Fase de procesamiento (poll: fase del worker) junto al nombre del fichero */
+.ingest-file-row .ingest-phase-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.ingest-file-row .ingest-stage {
+  font-family: monospace;
+  color: var(--color-text-faint);
+}
+
+.ingest-progress-summary {
+  min-height: 1.25rem;
+}
+
+.ingest-list-header {
+  display: flex;
+  align-items: center;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.75rem;
+  color: var(--color-text-faint);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-alt);
+}
+
+/* =====================================================================
+   Data tables -> card view on mobile (plan §3.1.3 / FE8)
+   Opt-in per table via the `is-data-cards-on-mobile` className. Each td
+   gets a `data-label` attribute used by ::after as the row label.
+   ===================================================================== */
+
+@media (max-width: 768px) {
+  .is-data-cards-on-mobile {
+    min-width: 0 !important; /* inline minWidth: 640px must not scroll in card mode */
+  }
+
+  .is-data-cards-on-mobile thead {
+    display: none;
+  }
+
+  .is-data-cards-on-mobile,
+  .is-data-cards-on-mobile tbody,
+  .is-data-cards-on-mobile tr,
+  .is-data-cards-on-mobile td {
+    display: block;
+    width: 100%;
+  }
+
+  .is-data-cards-on-mobile tbody tr {
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-surface);
+    padding: 0.75rem 1rem;
+    margin-bottom: 0.75rem;
+    box-shadow: var(--shadow-soft);
+  }
+
+  .is-data-cards-on-mobile tbody td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.3rem 0;
+    border-bottom: 1px solid var(--color-border);
+    text-align: left;
+  }
+
+  .is-data-cards-on-mobile tbody td:last-child {
+    border-bottom: none;
+  }
+
+  .is-data-cards-on-mobile tbody td::after {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-weight: 600;
+    font-size: 0.75rem;
+    color: var(--color-text-soft);
+  }
+
+  /* Cells without a data-label (checkboxes, action buttons) keep plain layout */
+  .is-data-cards-on-mobile tbody td:not([data-label]) {
+    justify-content: flex-start;
+  }
+
+  .is-data-cards-on-mobile tbody td:not([data-label])::after {
+    content: none;
+  }
+
+  .is-data-cards-on-mobile tbody td .buttons,
+  .is-data-cards-on-mobile tbody td .field.is-grouped {
+    justify-content: flex-start;
+  }
+}
+
+/* =====================================================================
+   Dashboard donut chart (FE9)
+   ===================================================================== */
+
+.dashboard-donut {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* Legend moves below the donut on narrow viewports (plan §3.1.4) */
+.dashboard-donut-legend {
+  min-width: 200px;
+}
+
+@media (max-width: 499px) {
+  .dashboard-donut {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* =====================================================================
+   EntityCardGrid responsive columns (FE9): 1 mobile / 2 tablet / 3 desktop
+   ===================================================================== */
+
+.entity-card-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 1fr;
+}
+
+.entity-card-grid-cols-1 { grid-template-columns: 1fr; }
+.entity-card-grid-cols-4 { grid-template-columns: 1fr; }
+
+@media (min-width: 769px) {
+  .entity-card-grid-cols-2 { grid-template-columns: repeat(2, 1fr); }
+  .entity-card-grid-cols-3 { grid-template-columns: repeat(2, 1fr); }
+  .entity-card-grid-cols-4 { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (min-width: 1024px) {
+  .entity-card-grid-cols-2 { grid-template-columns: repeat(2, 1fr); }
+  .entity-card-grid-cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .entity-card-grid-cols-4 { grid-template-columns: repeat(4, 1fr); }
+}
+
+/* =====================================================================
+   Empty states with CTA (FE17, plan §3.2.1)
+   ===================================================================== */
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+}
+
+.empty-state-icon {
+  color: var(--color-text-faint);
+}
+
+.empty-state-title {
+  font-weight: 600;
+  color: var(--color-text);
+  margin: 0;
+}
+
+.empty-state-description {
+  font-size: 0.875rem;
+  color: var(--color-text-soft);
+  max-width: 480px;
+  margin: 0;
+}
+
+.empty-state-cta {
+  margin-top: 0.5rem;
+}
+
+/* =====================================================================
+   Admin panel: scroll areas (no scroll-trap on small screens)
+   ===================================================================== */
+
+.admin-scroll-list {
+  max-height: 600px;
+  overflow-y: auto;
+}
+
+.admin-scroll-table {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+@media (max-width: 768px) {
+  .admin-scroll-list,
+  .admin-scroll-table {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
