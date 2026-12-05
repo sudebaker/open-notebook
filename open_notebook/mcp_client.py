@@ -133,6 +133,25 @@ class _ToolOutcome:
     is_error: bool
 
 
+@dataclass(frozen=True, slots=True)
+class McpToolDefinition:
+    """Public description of a tool exposed by the MCP orchestrator."""
+
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class McpToolCallResult:
+    """Result of a public MCP tools/call."""
+
+    name: str
+    text: str
+    structured: Any
+    is_error: bool
+
+
 class McpClient:
     """HTTP transport to the MCP orchestrator plus tool result parsing.
 
@@ -176,6 +195,37 @@ class McpClient:
             **self._server_info,
             "protocol_version": self._protocol_version,
         }
+
+    async def list_tools(self) -> list[McpToolDefinition]:
+        """Return the orchestrator's tools/list catalogue."""
+        result = await self._rpc("tools/list", {}, use_session=True)
+        tools = result.get("tools") or []
+        definitions: list[McpToolDefinition] = []
+        for tool in tools:
+            if not isinstance(tool, dict):
+                continue
+            name = tool.get("name")
+            if not isinstance(name, str) or not name:
+                continue
+            schema = tool.get("inputSchema") or {}
+            definitions.append(
+                McpToolDefinition(
+                    name=name,
+                    description=str(tool.get("description") or ""),
+                    input_schema=schema if isinstance(schema, dict) else {},
+                )
+            )
+        return definitions
+
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> McpToolCallResult:
+        """Call a tool by name and return its text/structured result."""
+        outcome = await self._call_tool(name, arguments)
+        return McpToolCallResult(
+            name=name,
+            text=outcome.text,
+            structured=outcome.structured,
+            is_error=outcome.is_error,
+        )
 
     async def search(
         self,
