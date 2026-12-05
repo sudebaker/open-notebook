@@ -136,7 +136,7 @@ export function LoginForm() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md">
+      <Card className="w-full max-w-md border-t-4 border-warn">
         <CardHeader className="text-center">
           <CardTitle>{t('auth.loginTitle')}</CardTitle>
           <CardDescription>

@@ -19,7 +19,7 @@ export default function SettingsPage() {
           <div className="max-w-4xl">
             <AdminOnly>
               <div className="flex items-center gap-4 mb-6">
-                <h1 className="font-display text-2xl font-bold tracking-tight">{t('navigation.settings')}</h1>
+                <h1 className="gc-section-title font-display text-2xl font-bold tracking-tight">{t('navigation.settings')}</h1>
                 <Button
                   variant="outline"
                   size="sm"

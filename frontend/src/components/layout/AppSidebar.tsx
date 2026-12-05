@@ -285,7 +285,7 @@ export function AppSidebar({ variant = 'desktop', onNavigate }: AppSidebarProps)
               )}
               <div className="space-y-1">
                 {!isCollapsed && (
-                  <h3 className="mb-1.5 px-3 text-[10.5px] font-bold uppercase tracking-[0.14em] text-sidebar-foreground/40">
+                  <h3 className="mb-1.5 px-3 font-display text-[10.5px] font-bold uppercase tracking-[0.14em] text-sidebar-foreground/40">
                     {section.title}
                   </h3>
                 )}
@@ -298,7 +298,7 @@ export function AppSidebar({ variant = 'desktop', onNavigate }: AppSidebarProps)
                       className={cn(
                         'w-full gap-2.5 text-[13px] font-medium text-sidebar-foreground/80 sidebar-menu-item relative',
                         isActive &&
-                          'bg-popover font-semibold text-sidebar-foreground ring-1 ring-inset ring-border before:absolute before:-left-1.5 before:top-[7px] before:bottom-[7px] before:w-[3px] before:rounded-[2px] before:bg-fern',
+                          'bg-fern-tint font-semibold text-fern ring-1 ring-inset ring-fern/20 before:absolute before:-left-1.5 before:top-[7px] before:bottom-[7px] before:w-[3px] before:rounded-[2px] before:bg-primary',
                         isCollapsed ? 'justify-center px-2' : 'justify-start'
                       )}
                     >
