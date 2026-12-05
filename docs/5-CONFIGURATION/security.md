@@ -109,6 +109,10 @@ The username is 3–64 characters from `a-z`, `0-9`, `.`, `_` and `-` and is sto
 
 Login attempts are rate-limited in memory per (lowercased username, client IP): five attempts, then one refill every 30 seconds. Excess attempts return `429` with `Retry-After`. The counters reset when the API restarts and are per process.
 
+### Changing your password
+
+Any signed-in user can change their own password from the sidebar user menu. The dialog asks for the current password, the new password and a confirmation; `POST /api/auth/password` verifies the current one, enforces 8–1024 characters and keeps the current session valid. Administrators can reset another account's password from **Settings → Users**; a reset revokes that account's sessions.
+
 ### Roles and administrator limits
 
 - **Members** see and modify only their own content. Pages that configure the installation show an explanatory card instead of the controls.
