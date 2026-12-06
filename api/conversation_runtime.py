@@ -72,6 +72,44 @@ def _system_prompt(session: ChatSession, rag: Optional[RagContext] = None) -> st
     )
 
 
+async def explain_selection(
+    user: User,
+    session: ChatSession,
+    selection: str,
+    message: Optional[str] = None,
+) -> str:
+    """Explain a selected excerpt, using the notebook context in RAG mode."""
+    context = ""
+    if session.mode == "rag":
+        try:
+            notebook_id = await _notebook_id_for_session(str(session.id))
+            if notebook_id:
+                rag = await build_rag_context(user, notebook_id, selection)
+                context = rag.context
+        except Exception as exc:  # noqa: BLE001 - context is optional
+            logger.warning(f"Selection explanation context failed: {exc}")
+    prompt = Prompter(prompt_template="conversation/selection_explanation").render(
+        data={
+            "selection": selection,
+            "message": message or "",
+            "context": context,
+        }
+    )
+    model = await provision_langchain_model(
+        f"{selection}\n\n{message or ''}",
+        session.model_override or "",
+        "chat",
+        max_tokens=4096,
+    )
+    response = await model.ainvoke(prompt)
+    answer = clean_thinking_content(
+        extract_text_content(str(getattr(response, "content", response)))
+    )
+    if not answer.strip():
+        raise ValueError("The model returned an empty response")
+    return answer
+
+
 def _chunk_text(chunk: object) -> str:
     content = getattr(chunk, "content", chunk)
     if isinstance(content, list):

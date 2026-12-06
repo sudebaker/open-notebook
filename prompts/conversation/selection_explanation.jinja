@@ -1,0 +1,24 @@
+The user selected this excerpt from an assistant answer:
+
+<selection>
+{{ selection }}
+</selection>
+{% if message %}
+
+The full answer it comes from:
+
+<answer>
+{{ message }}
+</answer>
+{% endif %}
+{% if context %}
+
+Relevant notebook context:
+
+<context>
+{{ context }}
+</context>
+{% endif %}
+
+Explain what the excerpt is and expand on it with more detail. Answer in the same
+language as the excerpt, and use Markdown when it helps.

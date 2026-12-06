@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from api.auth import get_current_user
 from api.conversation_runtime import (
+    explain_selection,
     stream_regeneration,
     stream_tool_decision,
     stream_turn,
@@ -71,6 +72,11 @@ class SendMessageRequest(BaseModel):
     content: str = Field(..., min_length=1)
     attachment_ids: List[str] = Field(default_factory=list)
     context_config: Optional[Dict[str, Any]] = None
+
+
+class ExplainSelectionRequest(BaseModel):
+    selection: str = Field(..., min_length=1, max_length=8000)
+    message: Optional[str] = Field(default=None, max_length=40000)
 
 
 class RegenerateRequest(BaseModel):
@@ -273,6 +279,24 @@ async def regenerate_conversation_message(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OpenNotebookError:
         raise
+
+
+@router.post("/{session_id}/selection")
+async def explain_conversation_selection(
+    session_id: str,
+    request: ExplainSelectionRequest,
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        _full_id, session = await require_owner(current_user, session_id)
+        answer = await explain_selection(
+            current_user, session, request.selection, request.message
+        )
+        return {"answer": answer}
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/{session_id}/attachments")
