@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import mimetypes
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any, AsyncGenerator, Dict, Iterable, List, Optional
@@ -118,6 +119,33 @@ def _chunk_text(chunk: object) -> str:
             for item in content
         )
     return clean_thinking_content(extract_text_content(str(content)))
+
+
+def _clean_question(line: str) -> str:
+    cleaned = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", line).strip()
+    return cleaned.strip('"').strip("'").strip()
+
+
+async def _suggest_followups(
+    model: Any, answer: str, rag: Optional[RagContext] = None
+) -> List[str]:
+    """Ask the model for up to three short follow-up questions."""
+    prompt = Prompter(prompt_template="conversation/followups").render(
+        data={
+            "answer": answer,
+            "notebook_name": rag.notebook_name if rag is not None else "",
+        }
+    )
+    response = await model.ainvoke(prompt)
+    text = clean_thinking_content(
+        extract_text_content(str(getattr(response, "content", response)))
+    )
+    questions = [
+        question
+        for line in text.splitlines()
+        if (question := _clean_question(line)) and len(question) <= 160
+    ]
+    return questions[:3]
 
 
 async def _stream_response(
@@ -242,6 +270,13 @@ async def _stream_response(
             "id": str(assistant.id or ""),
             "model": model_id or None,
         }
+        try:
+            suggestions = await _suggest_followups(model, content, rag)
+        except Exception as exc:  # noqa: BLE001 - suggestions are optional
+            logger.warning(f"Follow-up suggestions failed: {exc}")
+            suggestions = []
+        if suggestions:
+            yield {"type": "suggestions", "suggestions": suggestions}
     except OpenNotebookError as exc:
         yield {"type": "error", "message": str(exc)}
     except Exception as exc:  # noqa: BLE001 - classified for the client

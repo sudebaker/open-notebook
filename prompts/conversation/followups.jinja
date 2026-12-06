@@ -1,0 +1,15 @@
+The assistant just answered this in a research chat:
+
+<answer>
+{{ answer }}
+</answer>
+{% if notebook_name %}
+The chat is about the notebook "{{ notebook_name }}".
+{% endif %}
+
+Write exactly three short follow-up questions the user could ask next.
+Rules:
+- One question per line.
+- No numbering, bullets, or quotes.
+- At most 12 words each.
+- Same language as the answer.

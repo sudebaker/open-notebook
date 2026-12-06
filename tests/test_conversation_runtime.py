@@ -22,6 +22,26 @@ class FailingModel:
         raise RuntimeError("provider down")
 
 
+class SuggestingModel:
+    def __init__(self, chunks, suggestions):
+        self.chunks = chunks
+        self.suggestions = suggestions
+        self.prompts = []
+
+    async def astream(self, messages):
+        for chunk in self.chunks:
+            yield SimpleNamespace(content=chunk)
+
+    async def ainvoke(self, prompt):
+        self.prompts.append(prompt)
+        return SimpleNamespace(content=self.suggestions)
+
+
+class FailingSuggestionModel(SuggestingModel):
+    async def ainvoke(self, prompt):
+        raise RuntimeError("suggestion provider down")
+
+
 @pytest.mark.asyncio
 @patch("api.conversation_runtime.ConversationMessage.save", new_callable=AsyncMock)
 @patch("api.conversation_runtime.list_messages", new_callable=AsyncMock)
@@ -115,3 +135,61 @@ async def test_regeneration_deletes_later_messages_and_streams(
     assert target.content == "edited"
     assert mock_query.await_count == 1
     assert any(event["type"] == "message_complete" for event in events)
+
+
+@pytest.mark.asyncio
+@patch("api.conversation_runtime.ConversationMessage.save", new_callable=AsyncMock)
+@patch("api.conversation_runtime.list_messages", new_callable=AsyncMock)
+@patch("api.conversation_runtime.provision_langchain_model", new_callable=AsyncMock)
+async def test_stream_turn_emits_three_follow_up_questions(
+    mock_provision, mock_messages, mock_save, default_user
+):
+    mock_messages.return_value = []
+    model = SuggestingModel(
+        ["Hello"],
+        "1. What is X?\n2. Why does it matter?\n- How is it measured?\nExtra question?",
+    )
+    mock_provision.return_value = model
+    session = ChatSession(
+        id="chat_session:1", title="Chat", mode="model", owner=default_user.id
+    )
+
+    events = [
+        event
+        async for event in stream_turn(default_user, session, "Hi", attachment_ids=())
+    ]
+
+    types = [event["type"] for event in events]
+    assert types.index("message_complete") < types.index("suggestions")
+    suggestions = [e for e in events if e["type"] == "suggestions"]
+    assert suggestions[0]["suggestions"] == [
+        "What is X?",
+        "Why does it matter?",
+        "How is it measured?",
+    ]
+    assert "Hello" in model.prompts[0]
+
+
+@pytest.mark.asyncio
+@patch("api.conversation_runtime.ConversationMessage.save", new_callable=AsyncMock)
+@patch("api.conversation_runtime.list_messages", new_callable=AsyncMock)
+@patch("api.conversation_runtime.provision_langchain_model", new_callable=AsyncMock)
+async def test_stream_turn_keeps_the_answer_when_suggestions_fail(
+    mock_provision, mock_messages, mock_save, default_user
+):
+    mock_messages.return_value = []
+    mock_provision.return_value = FailingSuggestionModel(["Hello"], "")
+    session = ChatSession(
+        id="chat_session:1", title="Chat", mode="model", owner=default_user.id
+    )
+
+    events = [
+        event
+        async for event in stream_turn(default_user, session, "Hi", attachment_ids=())
+    ]
+
+    types = [event["type"] for event in events]
+    assert "message_complete" in types
+    assert "suggestions" not in types
+    assert "error" not in types
+
