@@ -401,6 +401,7 @@ export function ChatPanel({
             onModelChange={onModelChange}
             onAttachFiles={onAttachFiles}
             initialInput={initialInput}
+            draftVersion={draftVersion}
             sendPlaceholder={sendPlaceholder}
           />
         )}
@@ -432,6 +433,7 @@ interface ChatComposerProps {
   onModelChange?: (model?: string) => void
   onAttachFiles?: (files: File[]) => void
   initialInput?: string
+  draftVersion?: number
   sendPlaceholder: string
 }
 
@@ -442,6 +444,7 @@ function ChatComposer({
   onModelChange,
   onAttachFiles,
   initialInput,
+  draftVersion = 0,
   sendPlaceholder,
 }: ChatComposerProps) {
   const { t } = useTranslation()
@@ -454,7 +457,7 @@ function ChatComposer({
 
   useEffect(() => {
     if (initialInput) setInput(initialInput)
-  }, [initialInput])
+  }, [initialInput, draftVersion])
 
   // Without a default chat model or a per-session override the request can
   // only fail, so don't offer it (Ask does the same). Unknown while loading.

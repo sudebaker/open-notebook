@@ -1,6 +1,6 @@
 import React from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ConversationWorkspace } from './ConversationWorkspace'
 import { useConversation } from '@/lib/hooks/use-conversation'
 import {
@@ -101,6 +101,20 @@ describe('ConversationWorkspace', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.HTMLElement.prototype.scrollIntoView = vi.fn()
+    Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        top: 200,
+        bottom: 220,
+        left: 100,
+        right: 220,
+        width: 120,
+        height: 20,
+        x: 100,
+        y: 200,
+        toJSON: () => ({}),
+      }),
+    })
     vi.mocked(useConversation).mockReturnValue(conversationHook())
     vi.mocked(useConversations).mockReturnValue({
       data: [conversation],
@@ -131,6 +145,11 @@ describe('ConversationWorkspace', () => {
       token_count: 10,
       char_count: 20,
     })
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
+    window.getSelection()?.removeAllRanges()
   })
 
   it('shows the model selector and system prompt editor in model mode', () => {
@@ -313,5 +332,55 @@ describe('ConversationWorkspace', () => {
     expect(
       screen.queryByRole('button', { name: 'navigation.settings' })
     ).toBeNull()
+  })
+
+  it('starts a new conversation with the selected excerpt quoted', async () => {
+    vi.mocked(useConversations).mockReturnValue({
+      data: [],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useConversations>)
+    vi.mocked(useConversation).mockReturnValue(
+      conversationHook({
+        conversation: null,
+        messages: [
+          {
+            id: 'chat_message:1',
+            type: 'ai',
+            content: 'Selectable answer',
+            status: 'complete',
+            citations: [],
+            attachments: [],
+          },
+        ],
+      })
+    )
+    const create = mutation()
+    vi.mocked(useCreateConversation).mockReturnValue(
+      create as unknown as ReturnType<typeof useCreateConversation>
+    )
+
+    render(<ConversationWorkspace mode="model" />)
+
+    const answer = screen.getByText('Selectable answer')
+    const range = document.createRange()
+    range.selectNodeContents(answer)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    fireEvent.mouseUp(answer)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /chat.newChatFromSelection/ })
+    )
+
+    await waitFor(() =>
+      expect(create.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: 'model',
+          title: 'Selectable answer',
+        })
+      )
+    )
+    expect(screen.getByRole('textbox')).toHaveValue('> Selectable answer\n\n')
   })
 })

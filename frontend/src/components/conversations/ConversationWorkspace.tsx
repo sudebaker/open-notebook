@@ -100,6 +100,9 @@ export function ConversationWorkspace({
   const [pendingModelOverride, setPendingModelOverride] = useState<string | null>(null)
   const [internalPendingSettings, setInternalPendingSettings] =
     useState<PendingConversationSettings | null>(null)
+  const [draft, setDraft] = useState<{ version: number; text: string } | null>(
+    null
+  )
   const pendingSettings =
     pendingSettingsOverride !== undefined
       ? pendingSettingsOverride
@@ -232,6 +235,55 @@ export function ConversationWorkspace({
       pendingSettings,
       selectConversation,
       onCreated,
+      t,
+    ]
+  )
+
+  const handleNewChatFromSelection = useCallback(
+    async (text: string) => {
+      const quoted = `> ${text.split('\n').join('\n> ')}\n\n`
+      try {
+        const created = await createConversation.mutateAsync({
+          mode,
+          ...(effectiveNotebookId ? { notebook_id: effectiveNotebookId } : {}),
+          title: text.length > 40 ? `${text.slice(0, 40)}...` : text,
+          model_override: pendingModelOverride,
+          ...(pendingSettings
+            ? {
+                system_prompt: pendingSettings.system_prompt,
+                mcp_enabled: pendingSettings.mcp_enabled,
+                mcp_tools: pendingSettings.mcp_tools,
+              }
+            : {}),
+        })
+        setPendingModelOverride(null)
+        setPendingSettings(null)
+        setActiveId(created.id)
+        onCreated?.(created)
+        onSelectConversation?.(created.id)
+        setDraft({ version: Date.now(), text: quoted })
+      } catch (error) {
+        const err = error as {
+          response?: { data?: { detail?: string } }
+          message?: string
+        }
+        toast.error(
+          getApiErrorMessage(
+            err.response?.data?.detail || err.message,
+            (key) => t(key),
+            'apiErrors.failedToCreateSession'
+          )
+        )
+      }
+    },
+    [
+      createConversation,
+      mode,
+      effectiveNotebookId,
+      pendingModelOverride,
+      pendingSettings,
+      onCreated,
+      onSelectConversation,
       t,
     ]
   )
@@ -546,7 +598,9 @@ export function ConversationWorkspace({
           notebookId={effectiveNotebookId}
           suggestions={conversation.suggestions}
           readOnly={isReadOnly}
-          initialInput={initialInput}
+          initialInput={draft ? draft.text : initialInput}
+          draftVersion={draft?.version ?? 0}
+          onNewChatFromSelection={handleNewChatFromSelection}
           attachmentControls={
             activeId && !isReadOnly ? (
               <AttachmentPicker
