@@ -66,7 +66,7 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       )}
 
-      <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <main className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
         <div className="flex h-14 shrink-0 items-center gap-3 border-b px-4 lg:hidden">
           <Button
             variant="ghost"

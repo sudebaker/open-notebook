@@ -49,4 +49,18 @@ describe('AppShell', () => {
 
     expect(screen.queryByTestId('mobile-sidebar-drawer')).toBeNull()
   })
+
+  it('contains absolutely positioned page content', () => {
+    render(
+      <AppShell>
+        <div>content</div>
+      </AppShell>
+    )
+
+    // Radix Select renders a hidden native <select> with position: absolute.
+    // Without a positioned page container those 1px controls resolve against
+    // the initial containing block at their flow offset and inflate the
+    // document, adding a second (window) scrollbar beside the page scroller.
+    expect(screen.getByRole('main').className).toContain('relative')
+  })
 })
