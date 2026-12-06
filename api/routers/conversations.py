@@ -1,11 +1,14 @@
 """Conversation API: global model chat and notebook-scoped RAG."""
 
+import asyncio
 import json
 import os
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import PlainTextResponse, StreamingResponse
+from loguru import logger
 from pydantic import BaseModel, Field
 
 from api.auth import get_current_user
@@ -31,9 +34,10 @@ from api.conversation_service import (
     update_conversation,
 )
 from api.ownership import get_owned_or_404
+from api.routers.sources import save_uploaded_file
 from open_notebook.domain.conversation import ConversationAttachment
 from open_notebook.domain.integrations import get_mcp_orchestrator_config
-from open_notebook.domain.notebook import Source
+from open_notebook.domain.notebook import Asset, Source
 from open_notebook.domain.user import User
 from open_notebook.exceptions import InvalidInputError, NotFoundError, OpenNotebookError
 from open_notebook.mcp_client import McpClient
@@ -309,6 +313,78 @@ async def attach_source(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except OpenNotebookError:
         raise
+
+
+@router.post("/{session_id}/attachments/upload")
+async def upload_attachment(
+    session_id: str,
+    file: UploadFile = File(...),
+    notebook_id: Optional[str] = Query(None),
+    current_user: User = Depends(get_current_user),
+):
+    """Store an image or CSV directly without content-core extraction.
+
+    Images are used as native vision blocks by the runtime; CSV is stored as
+    text. Documents supported by content-core (PDF, DOCX, PPTX, XLSX, text…)
+    continue to go through POST /api/sources.
+    """
+    try:
+        full_id, _session = await require_owner(current_user, session_id)
+        filename = file.filename or "attachment"
+        extension = Path(filename).suffix.lower()
+        image_extensions = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+        is_image = extension in image_extensions
+        is_csv = extension == ".csv"
+        if not is_image and not is_csv:
+            raise InvalidInputError(
+                "This attachment endpoint accepts images and CSV only; "
+                "use /api/sources for documents, spreadsheets and presentations"
+            )
+
+        file_path = await save_uploaded_file(file)
+        full_text: Optional[str] = None
+        if is_csv:
+            full_text = await asyncio.to_thread(
+                Path(file_path).read_text, encoding="utf-8", errors="replace"
+            )
+
+        source = Source(
+            title=filename,
+            topics=[],
+            asset=Asset(file_path=file_path),
+            full_text=full_text,
+            owner=current_user.id,
+        )
+        await source.save()
+
+        target_notebook = notebook_id or await _notebook_id_for_session(full_id)
+        if target_notebook:
+            await source.add_to_notebook(target_notebook)
+
+        attachment = ConversationAttachment(
+            session=full_id,
+            source=str(source.id),
+            kind="image" if is_image else "file",
+            mode="vision" if is_image else "text",
+        )
+        await attachment.save()
+        return {
+            "id": str(attachment.id),
+            "source_id": str(source.id),
+            "kind": attachment.kind,
+            "mode": attachment.mode,
+            "title": filename,
+            "status": "completed",
+        }
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InvalidInputError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OpenNotebookError:
+        raise
+    except Exception as exc:
+        logger.error(f"Error uploading conversation attachment: {exc}")
+        raise HTTPException(status_code=500, detail="Error uploading attachment")
 
 
 @router.delete("/{session_id}/attachments/{attachment_id}")

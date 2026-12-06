@@ -100,6 +100,17 @@ export function AttachmentPicker({
     setIsUploading(true)
     try {
       for (const file of Array.from(files)) {
+        const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+        const direct = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'csv'].includes(extension)
+        if (direct) {
+          const attachment = await conversationsApi.uploadAttachment(
+            sessionId,
+            file,
+            notebookId
+          )
+          onAttached(attachment)
+          continue
+        }
         const source = await sourcesApi.upload(file, notebookId)
         const attachment = await conversationsApi.attach(sessionId, source.id)
         onAttached({

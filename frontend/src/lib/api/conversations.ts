@@ -155,6 +155,17 @@ export const conversationsApi = {
     return response.data
   },
 
+  uploadAttachment: async (id: string, file: File, notebookId?: string) => {
+    const form = new FormData()
+    form.append('file', file)
+    const response = await apiClient.post<ConversationAttachment>(
+      `/conversations/${id}/attachments/upload`,
+      form,
+      { params: notebookId ? { notebook_id: notebookId } : undefined }
+    )
+    return response.data
+  },
+
   detach: async (id: string, attachmentId: string) => {
     await apiClient.delete(`/conversations/${id}/attachments/${attachmentId}`)
   },
