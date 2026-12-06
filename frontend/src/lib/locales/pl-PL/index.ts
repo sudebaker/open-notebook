@@ -554,6 +554,7 @@ export const plPL = {
     attachImages: "Dołącz obrazy",
     visionFallback: "Ten model nie potrafi czytać obrazów bezpośrednio; użyty zostanie tekst źródła.",
     mcpTools: "Narzędzia MCP",
+    selectAllTools: "Zaznacz wszystkie",
     mcpApprovalTitle: "Zatwierdź wywołanie narzędzia",
     mcpApprovalDesc: "Model chce uruchomić to narzędzie. Nic nie zostanie uruchomione bez zatwierdzenia.",
     approveTool: "Zatwierdź",

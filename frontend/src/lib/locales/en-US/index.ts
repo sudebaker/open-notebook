@@ -552,6 +552,7 @@ export const enUS = {
     attachImages: "Attach images",
     visionFallback: "This model cannot read images directly; using the source text instead.",
     mcpTools: "MCP tools",
+    selectAllTools: "Select all tools",
     mcpApprovalTitle: "Approve tool call",
     mcpApprovalDesc: "The model wants to run this tool. Nothing runs until you approve.",
     approveTool: "Approve",

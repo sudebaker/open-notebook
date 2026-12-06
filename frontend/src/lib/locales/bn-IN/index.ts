@@ -554,6 +554,7 @@ export const bnIN = {
     attachImages: "ছবি সংযুক্ত করুন",
     visionFallback: "এই মডেল সরাসরি ছবি পড়তে পারে না; উৎসের লেখা ব্যবহার করা হবে।",
     mcpTools: "MCP টুল",
+    selectAllTools: "সব নির্বাচন করুন",
     mcpApprovalTitle: "টুল কল অনুমোদন করুন",
     mcpApprovalDesc: "মডেলটি এই টুল চালাতে চায়। আপনি অনুমোদন না করা পর্যন্ত কিছু চলবে না।",
     approveTool: "অনুমোদন",

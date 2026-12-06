@@ -554,6 +554,7 @@ export const esES = {
     attachImages: "Adjuntar imágenes",
     visionFallback: "Este modelo no puede leer imágenes directamente; se usará el texto de la fuente.",
     mcpTools: "Herramientas MCP",
+    selectAllTools: "Seleccionar todas",
     mcpApprovalTitle: "Aprobar llamada a herramienta",
     mcpApprovalDesc: "El modelo quiere ejecutar esta herramienta. No se ejecutará nada hasta que lo apruebes.",
     approveTool: "Aprobar",

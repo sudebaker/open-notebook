@@ -557,6 +557,7 @@ export const deDE = {
     attachImages: "Bilder anhängen",
     visionFallback: "Dieses Modell kann Bilder nicht direkt lesen; der Quelltext wird stattdessen verwendet.",
     mcpTools: "MCP-Werkzeuge",
+    selectAllTools: "Alle auswählen",
     mcpApprovalTitle: "Werkzeugaufruf genehmigen",
     mcpApprovalDesc: "Das Modell möchte dieses Werkzeug ausführen. Bis zur Genehmigung wird nichts ausgeführt.",
     approveTool: "Genehmigen",

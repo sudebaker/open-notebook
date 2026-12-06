@@ -174,6 +174,50 @@ describe('ConversationSettingsDialog', () => {
     } as unknown as ReturnType<typeof useMcpTools>)
   })
 
+  it('selects and enables every MCP tool with one click', async () => {
+    vi.mocked(useMcpTools).mockReturnValue({
+      data: {
+        tools: [
+          {
+            name: 'web_scraper',
+            description: 'Fetch a page',
+            input_schema: { type: 'object' },
+          },
+          {
+            name: 'searxng_search',
+            description: 'Search the web',
+            input_schema: { type: 'object' },
+          },
+        ],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useMcpTools>)
+    const update = mutation()
+    vi.mocked(useUpdateConversation).mockReturnValue(
+      update as unknown as ReturnType<typeof useUpdateConversation>
+    )
+
+    render(
+      <ConversationSettingsDialog
+        conversation={conversation}
+        open
+        onOpenChange={vi.fn()}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'chat.selectAllTools' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.saveChanges' }))
+
+    await waitFor(() =>
+      expect(update.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mcp_enabled: true,
+          mcp_tools: ['web_scraper', 'searxng_search'],
+        })
+      )
+    )
+  })
+
   it('persists folder, pin, system prompt and MCP tools through update', async () => {
     const update = mutation()
     vi.mocked(useUpdateConversation).mockReturnValue(

@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
-import { Loader2, Pin } from 'lucide-react'
+import { ListChecks, Loader2, Pin } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from '@/lib/hooks/use-translation'
 import { useMcpTools, useUpdateConversation } from '@/lib/hooks/use-conversations'
@@ -83,6 +83,12 @@ export function ConversationSettingsDialog({
     )
   }
 
+  const allToolNames = (mcpTools?.tools ?? []).map((tool) => tool.name)
+  const selectAllTools = () => {
+    setMcpEnabled(true)
+    setSelectedTools(allToolNames)
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[520px] max-h-[85vh] overflow-y-auto">
@@ -138,13 +144,26 @@ export function ConversationSettingsDialog({
               </div>
 
               <div className="space-y-2 rounded-lg border p-3">
-                <label className="flex items-center gap-2 text-sm font-medium">
-                  <Checkbox
-                    checked={mcpEnabled}
-                    onCheckedChange={(checked) => setMcpEnabled(checked === true)}
-                  />
-                  {t('chat.mcpTools')}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <Checkbox
+                      checked={mcpEnabled}
+                      onCheckedChange={(checked) => setMcpEnabled(checked === true)}
+                    />
+                    {t('chat.mcpTools')}
+                  </label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 gap-1 text-xs"
+                    onClick={selectAllTools}
+                    disabled={loadingTools || allToolNames.length === 0}
+                  >
+                    <ListChecks className="h-3.5 w-3.5" />
+                    {t('chat.selectAllTools')}
+                  </Button>
+                </div>
 
                 {mcpEnabled && (
                   <div className="space-y-2">

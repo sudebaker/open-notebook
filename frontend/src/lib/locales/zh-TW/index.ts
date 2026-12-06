@@ -554,6 +554,7 @@ export const zhTW = {
     attachImages: "附加圖片",
     visionFallback: "此模型無法直接讀取圖片，將改用來源文字。",
     mcpTools: "MCP 工具",
+    selectAllTools: "全選",
     mcpApprovalTitle: "核准工具呼叫",
     mcpApprovalDesc: "模型想要執行此工具。在您核准之前不會執行任何操作。",
     approveTool: "核准",

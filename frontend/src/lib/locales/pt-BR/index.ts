@@ -554,6 +554,7 @@ export const ptBR = {
     attachImages: "Anexar imagens",
     visionFallback: "Este modelo não lê imagens diretamente; o texto da fonte será usado.",
     mcpTools: "Ferramentas MCP",
+    selectAllTools: "Selecionar todas",
     mcpApprovalTitle: "Aprovar chamada de ferramenta",
     mcpApprovalDesc: "O modelo quer executar esta ferramenta. Nada será executado até você aprovar.",
     approveTool: "Aprovar",

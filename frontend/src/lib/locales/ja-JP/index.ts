@@ -554,6 +554,7 @@ export const jaJP = {
     attachImages: "画像を添付",
     visionFallback: "このモデルは画像を直接読み取れないため、ソースのテキストを使用します。",
     mcpTools: "MCP ツール",
+    selectAllTools: "すべて選択",
     mcpApprovalTitle: "ツール呼び出しを承認",
     mcpApprovalDesc: "モデルがこのツールを実行しようとしています。承認するまで何も実行されません。",
     approveTool: "承認",

@@ -554,6 +554,7 @@ export const itIT = {
     attachImages: "Allega immagini",
     visionFallback: "Questo modello non può leggere le immagini direttamente; verrà usato il testo della fonte.",
     mcpTools: "Strumenti MCP",
+    selectAllTools: "Seleziona tutte",
     mcpApprovalTitle: "Approva chiamata strumento",
     mcpApprovalDesc: "Il modello vuole eseguire questo strumento. Nulla viene eseguito finché non approvi.",
     approveTool: "Approva",

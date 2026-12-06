@@ -554,6 +554,7 @@ export const frFR = {
     attachImages: "Joindre des images",
     visionFallback: "Ce modèle ne peut pas lire les images directement ; le texte de la source sera utilisé.",
     mcpTools: "Outils MCP",
+    selectAllTools: "Tout sélectionner",
     mcpApprovalTitle: "Approuver l'appel d'outil",
     mcpApprovalDesc: "Le modèle souhaite exécuter cet outil. Rien ne s'exécute avant votre approbation.",
     approveTool: "Approuver",

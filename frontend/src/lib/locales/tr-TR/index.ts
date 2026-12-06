@@ -554,6 +554,7 @@ export const trTR = {
     attachImages: "Görsel ekle",
     visionFallback: "Bu model görselleri doğrudan okuyamaz; kaynak metni kullanılacak.",
     mcpTools: "MCP araçları",
+    selectAllTools: "Tümünü seç",
     mcpApprovalTitle: "Araç çağrısını onayla",
     mcpApprovalDesc: "Model bu aracı çalıştırmak istiyor. Onaylayana kadar hiçbir şey çalışmaz.",
     approveTool: "Onayla",

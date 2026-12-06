@@ -554,6 +554,7 @@ export const caES = {
     attachImages: "Adjunta imatges",
     visionFallback: "Aquest model no pot llegir imatges directament; s'utilitzarà el text de la font.",
     mcpTools: "Eines MCP",
+    selectAllTools: "Seleccionar totes",
     mcpApprovalTitle: "Aprova la crida d'eina",
     mcpApprovalDesc: "El model vol executar aquesta eina. No s'executarà res fins que ho aprovis.",
     approveTool: "Aprova",

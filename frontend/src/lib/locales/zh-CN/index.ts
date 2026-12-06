@@ -554,6 +554,7 @@ export const zhCN = {
     attachImages: "附加图片",
     visionFallback: "此模型无法直接读取图片，将改用源文本。",
     mcpTools: "MCP 工具",
+    selectAllTools: "全选",
     mcpApprovalTitle: "批准工具调用",
     mcpApprovalDesc: "模型想要运行此工具。在您批准之前不会执行任何操作。",
     approveTool: "批准",
