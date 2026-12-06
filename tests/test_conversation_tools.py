@@ -83,6 +83,9 @@ async def test_tool_call_requires_approval_and_is_not_executed(
     approval = [event for event in events if event["type"] == "tool_approval_required"]
     assert len(approval) == 1
     assert approval[0]["tool"] == "web_scraper"
+    assert approval[0]["tool_call"]["tool"] == "web_scraper"
+    assert approval[0]["tool_call"]["status"] == "pending"
+    assert approval[0]["tool_call"]["arguments"] == {"url": "https://example.com"}
     mock_tool_save.assert_awaited_once()
 
 

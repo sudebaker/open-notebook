@@ -173,10 +173,18 @@ async def _stream_response(
                     status="pending",
                 )
                 await pending.save()
+                tool_call = {
+                    "id": str(pending.id or ""),
+                    "session": session_id,
+                    "tool": str(name),
+                    "arguments": arguments,
+                    "status": pending.status,
+                }
                 yield {
                     "type": "tool_approval_required",
-                    "id": str(pending.id or ""),
-                    "tool": str(name),
+                    "tool_call": tool_call,
+                    "id": tool_call["id"],
+                    "tool": tool_call["tool"],
                     "arguments": arguments,
                 }
             return
