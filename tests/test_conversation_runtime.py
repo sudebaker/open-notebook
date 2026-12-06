@@ -5,6 +5,7 @@ import pytest
 
 from api.conversation_runtime import stream_regeneration, stream_turn
 from open_notebook.domain.notebook import ChatSession
+from open_notebook.exceptions import DatabaseOperationError
 
 
 class FakeStreamingModel:
@@ -218,3 +219,66 @@ async def test_stream_turn_parses_structured_suggestion_content(
     assert suggestions[0]["suggestions"] == ["Q1?", "Q2?", "Q3?"]
 
 
+
+@pytest.mark.asyncio
+@patch("api.conversation_runtime.build_rag_context", new_callable=AsyncMock)
+@patch("api.conversation_runtime._notebook_id_for_session", new_callable=AsyncMock)
+@patch("api.conversation_runtime.ConversationMessage.save", new_callable=AsyncMock)
+async def test_stream_turn_reports_a_rag_context_failure(
+    mock_save, mock_notebook_id, mock_rag, default_user
+):
+    mock_notebook_id.return_value = "notebook:1"
+    mock_rag.side_effect = DatabaseOperationError(
+        "No embedding model configured. Please configure one in the Models section."
+    )
+    session = ChatSession(
+        id="chat_session:1", title="Chat", mode="rag", owner=default_user.id
+    )
+
+    events = [
+        event
+        async for event in stream_turn(default_user, session, "Hi", attachment_ids=())
+    ]
+
+    assert [event["type"] for event in events] == [
+        "user_message",
+        "error",
+        "complete",
+    ]
+    assert "embedding model" in events[1]["message"]
+
+
+@pytest.mark.asyncio
+@patch("api.conversation_runtime.build_rag_context", new_callable=AsyncMock)
+@patch("api.conversation_runtime._notebook_id_for_session", new_callable=AsyncMock)
+@patch("api.conversation_runtime.repo_query", new_callable=AsyncMock)
+@patch("api.conversation_runtime.ConversationMessage.get", new_callable=AsyncMock)
+async def test_regeneration_reports_a_rag_context_failure(
+    mock_get, mock_query, mock_notebook_id, mock_rag, default_user
+):
+    from open_notebook.domain.conversation import ConversationMessage
+
+    target = ConversationMessage(
+        id="chat_message:1",
+        session="chat_session:1",
+        type="human",
+        content="old",
+    )
+    mock_get.return_value = target
+    mock_notebook_id.return_value = "notebook:1"
+    mock_rag.side_effect = DatabaseOperationError(
+        "No embedding model configured. Please configure one in the Models section."
+    )
+    session = ChatSession(
+        id="chat_session:1", title="Chat", mode="rag", owner=default_user.id
+    )
+
+    events = [
+        event
+        async for event in stream_regeneration(
+            default_user, session, "chat_message:1"
+        )
+    ]
+
+    assert [event["type"] for event in events] == ["error", "complete"]
+    assert "embedding model" in events[0]["message"]

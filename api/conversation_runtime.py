@@ -392,7 +392,16 @@ async def stream_turn(
             yield {"type": "error", "message": "This RAG conversation has no notebook."}
             yield {"type": "complete"}
             return
-        rag = await build_rag_context(user, notebook_id, content, context_config)
+        try:
+            rag = await build_rag_context(
+                user, notebook_id, content, context_config
+            )
+        except Exception as exc:  # noqa: BLE001 - reported to the client as SSE
+            logger.error(f"RAG context failed: {exc}")
+            _, error_message = classify_error(exc)
+            yield {"type": "error", "message": error_message}
+            yield {"type": "complete"}
+            return
         yield {
             "type": "citations",
             "citations": [citation.model_dump() for citation in rag.citations],
@@ -441,7 +450,14 @@ async def stream_regeneration(
     if session.mode == "rag":
         notebook_id = await _notebook_id_for_session(str(session.id))
         if notebook_id:
-            rag = await build_rag_context(user, notebook_id, target.content)
+            try:
+                rag = await build_rag_context(user, notebook_id, target.content)
+            except Exception as exc:  # noqa: BLE001 - reported as SSE
+                logger.error(f"RAG context failed during regeneration: {exc}")
+                _, error_message = classify_error(exc)
+                yield {"type": "error", "message": error_message}
+                yield {"type": "complete"}
+                return
     async for event in _stream_response(user, session, target, rag=rag):
         yield event
     yield {"type": "complete"}

@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Administrators manage the platform, not private content.** Provider credentials, models, settings, transformations, episode/speaker profiles and embedding rebuilds are admin-only writes, while content stays owner-scoped for everyone, including the admin. (#712)
 
 ### Fixed
+- **Notebook chat reports the real RAG failure instead of a network error.** When building the notebook context fails (for example, with no embedding model configured), the conversation stream now emits an `error` event with the actionable message and closes cleanly, instead of aborting the chunked response and surfacing `ERR_INCOMPLETE_CHUNKED_ENCODING`.
 - **The sidebar no longer shows the raw `navigation.askAndSearch` key.** The "Ask & Search" label is translated in all 14 interface languages.
 - **Settings no longer shows a second scrollbar.** Radix Select renders a hidden native `<select>` with `position: absolute`; the page scroller was statically positioned, so those 1px controls escaped it at their flow offset and inflated the document, adding a window scrollbar beside the Settings page scroller. The shell's main region now establishes the containing block for absolutely positioned page content.
 - **The global Chat no longer talks about sources.** Its empty state and composer placeholder now say "Start a conversation" and "Ask anything..." instead of borrowing the notebook/source copy, and the wording is localized in all 14 interface languages.

@@ -43,6 +43,12 @@ _CLASSIFICATION_RULES: list[tuple[list[str], type[OpenNotebookError], str | None
         ConfigurationError,
         None,
     ),
+    # Missing embedding model (pass through so the user knows what to configure)
+    (
+        ["no embedding model", "embedding model configured"],
+        ConfigurationError,
+        None,
+    ),
     # Network errors (connect timeouts included: the provider was never reached)
     (
         [

@@ -10,6 +10,20 @@ from open_notebook.exceptions import (
 from open_notebook.utils.error_classifier import classify_error
 
 
+def test_missing_embedding_model_is_a_configuration_error():
+    from open_notebook.exceptions import DatabaseOperationError
+
+    exc_class, message = classify_error(
+        DatabaseOperationError(
+            "No embedding model configured. Please configure one in the Models section."
+        )
+    )
+    assert exc_class is ConfigurationError
+    assert message == (
+        "No embedding model configured. Please configure one in the Models section."
+    )
+
+
 def test_read_timeout_says_the_provider_was_slow():
     exc_class, message = classify_error(
         httpx.ReadTimeout("The read operation timed out")
