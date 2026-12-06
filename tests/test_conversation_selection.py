@@ -77,6 +77,35 @@ async def test_explain_selection_rejects_an_empty_answer(mock_provision, default
         await explain_selection(default_user, session, "the excerpt")
 
 
+@pytest.mark.asyncio
+@patch("api.conversation_runtime.provision_langchain_model", new_callable=AsyncMock)
+async def test_explain_selection_joins_structured_model_content(
+    mock_provision, default_user
+):
+    mock_provision.return_value = AnswerModel(
+        [{"type": "text", "text": "Structured answer"}]
+    )
+    session = ChatSession(
+        id="chat_session:1", title="Chat", mode="model", owner=default_user.id
+    )
+
+    answer = await explain_selection(default_user, session, "the excerpt")
+
+    assert answer == "Structured answer"
+
+
+@pytest.mark.asyncio
+@patch("api.conversation_runtime.provision_langchain_model", new_callable=AsyncMock)
+async def test_explain_selection_rejects_a_none_content(mock_provision, default_user):
+    mock_provision.return_value = AnswerModel(None)
+    session = ChatSession(
+        id="chat_session:1", title="Chat", mode="model", owner=default_user.id
+    )
+
+    with pytest.raises(ValueError):
+        await explain_selection(default_user, session, "the excerpt")
+
+
 def test_explain_selection_endpoint_returns_the_answer(client):
     session = ChatSession(
         id="chat_session:1", title="Chat", mode="model", owner="user:test"

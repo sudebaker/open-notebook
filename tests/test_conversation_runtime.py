@@ -193,3 +193,28 @@ async def test_stream_turn_keeps_the_answer_when_suggestions_fail(
     assert "suggestions" not in types
     assert "error" not in types
 
+
+@pytest.mark.asyncio
+@patch("api.conversation_runtime.ConversationMessage.save", new_callable=AsyncMock)
+@patch("api.conversation_runtime.list_messages", new_callable=AsyncMock)
+@patch("api.conversation_runtime.provision_langchain_model", new_callable=AsyncMock)
+async def test_stream_turn_parses_structured_suggestion_content(
+    mock_provision, mock_messages, mock_save, default_user
+):
+    mock_messages.return_value = []
+    mock_provision.return_value = SuggestingModel(
+        ["Hello"], [{"type": "text", "text": "Q1?\nQ2?\nQ3?"}]
+    )
+    session = ChatSession(
+        id="chat_session:1", title="Chat", mode="model", owner=default_user.id
+    )
+
+    events = [
+        event
+        async for event in stream_turn(default_user, session, "Hi", attachment_ids=())
+    ]
+
+    suggestions = [e for e in events if e["type"] == "suggestions"]
+    assert suggestions[0]["suggestions"] == ["Q1?", "Q2?", "Q3?"]
+
+

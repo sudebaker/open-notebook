@@ -104,7 +104,7 @@ async def explain_selection(
     )
     response = await model.ainvoke(prompt)
     answer = clean_thinking_content(
-        extract_text_content(str(getattr(response, "content", response)))
+        extract_text_content(getattr(response, "content", response))
     )
     if not answer.strip():
         raise ValueError("The model returned an empty response")
@@ -138,7 +138,7 @@ async def _suggest_followups(
     )
     response = await model.ainvoke(prompt)
     text = clean_thinking_content(
-        extract_text_content(str(getattr(response, "content", response)))
+        extract_text_content(getattr(response, "content", response))
     )
     questions = [
         question
