@@ -150,6 +150,36 @@ describe('useConversation', () => {
     expect(result.current.suggestions).toEqual([])
   })
 
+  it('clears suggestions when switching to another session', async () => {
+    vi.mocked(conversationsApi.sendMessage).mockImplementation(() =>
+      events([
+        { type: 'user_message', id: 'chat_message:10', content: 'hello' },
+        { type: 'token', content: 'Hi' },
+        { type: 'message_complete', id: 'chat_message:11' },
+        { type: 'suggestions', suggestions: ['What is X?'] },
+        { type: 'complete' },
+      ])
+    )
+
+    const { result, rerender } = renderHook(
+      ({ id }: { id: string }) => useConversation(id),
+      {
+        wrapper: wrapper(makeClient()),
+        initialProps: { id: 'chat_session:1' },
+      }
+    )
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    await act(async () => {
+      await result.current.sendMessage('hello')
+    })
+    expect(result.current.suggestions).toEqual(['What is X?'])
+
+    rerender({ id: 'chat_session:2' })
+
+    await waitFor(() => expect(result.current.suggestions).toEqual([]))
+  })
+
   it('stops on tool_approval_required and resumes after approval', async () => {
     const pendingCall = {
       id: 'chat_tool_call:1',

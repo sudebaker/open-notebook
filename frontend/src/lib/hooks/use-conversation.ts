@@ -60,6 +60,7 @@ export function useConversation(sessionId?: string | null) {
   const [isDeciding, setIsDeciding] = useState(false)
   const [attachments, setAttachments] = useState<ConversationAttachment[]>([])
   const [suggestions, setSuggestions] = useState<string[]>([])
+  const suggestionsSessionRef = useRef<string | null>(null)
 
   const conversationQuery = useConversationSummary(sessionId)
   const messagesQuery = useConversationMessages(sessionId)
@@ -70,6 +71,7 @@ export function useConversation(sessionId?: string | null) {
   useEffect(() => {
     if (!sessionId) {
       loadedSessionRef.current = null
+      suggestionsSessionRef.current = null
       setMessages([])
       setAttachments([])
       setPendingToolCall(null)
@@ -84,7 +86,8 @@ export function useConversation(sessionId?: string | null) {
       setAttachments(
         (messagesQuery.data ?? []).flatMap((message) => message.attachments ?? [])
       )
-      setSuggestions([])
+      // Keep the suggestions produced by this session's just-created turn.
+      if (suggestionsSessionRef.current !== sessionId) setSuggestions([])
       return
     }
 
@@ -240,6 +243,7 @@ export function useConversation(sessionId?: string | null) {
         attachments: [],
       }
       setMessages((prev) => [...prev, optimisticUser])
+      suggestionsSessionRef.current = targetSession
       setSuggestions([])
       streamingRef.current = true
       setIsStreaming(true)
@@ -303,6 +307,7 @@ export function useConversation(sessionId?: string | null) {
         }
         return next
       })
+      suggestionsSessionRef.current = sessionId
       setSuggestions([])
 
       streamingRef.current = true
@@ -341,6 +346,7 @@ export function useConversation(sessionId?: string | null) {
       const lastAi = [...messages]
         .reverse()
         .find((message) => message.type === 'ai')
+      suggestionsSessionRef.current = sessionId
       setSuggestions([])
       setIsDeciding(true)
       streamingRef.current = true
