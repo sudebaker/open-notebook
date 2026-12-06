@@ -136,6 +136,9 @@ Optional: `uv run pre-commit install` installs git hooks (`.pre-commit-config.ya
 | `make full` | Same, with `examples/docker-compose-full-local.yml` | Fully local stack in Docker |
 | `make docker-build-local` | Builds the production image for your platform, no push | PRs that touch the `Dockerfile` |
 
+The Docker dev stack publishes the UI on http://localhost:8503, the API on
+5056 and SurrealDB on 8011.
+
 Publishing images is a maintainer task: see [.github/RELEASE_PROCESS.md](../../.github/RELEASE_PROCESS.md).
 
 ## Troubleshooting
