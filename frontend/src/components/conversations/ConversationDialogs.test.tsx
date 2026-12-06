@@ -303,6 +303,30 @@ describe('ConversationSettingsDialog', () => {
 
     expect(screen.queryByLabelText('chat.mcpTools')).not.toBeInTheDocument()
   })
+
+  it('does not seed an existing conversation from pending settings', () => {
+    render(
+      <ConversationSettingsDialog
+        conversation={{
+          ...conversation,
+          system_prompt: null,
+          mcp_enabled: false,
+          mcp_tools: [],
+        }}
+        mode="model"
+        pendingSettings={{
+          system_prompt: 'Pending prompt',
+          mcp_enabled: true,
+          mcp_tools: ['web_scraper'],
+        }}
+        open
+        onOpenChange={vi.fn()}
+      />
+    )
+
+    expect(screen.getByLabelText('chat.systemPrompt')).toHaveValue('')
+    expect(screen.getByLabelText('chat.mcpTools')).not.toBeChecked()
+  })
 })
 
 describe('Conversation export', () => {

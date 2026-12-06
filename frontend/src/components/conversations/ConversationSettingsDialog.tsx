@@ -57,13 +57,17 @@ export function ConversationSettingsDialog({
   const [folder, setFolder] = useState(conversation?.folder ?? '')
   const [pinned, setPinned] = useState(conversation?.pinned ?? false)
   const [systemPrompt, setSystemPrompt] = useState(
-    conversation?.system_prompt ?? pendingSettings?.system_prompt ?? ''
+    conversation
+      ? conversation.system_prompt ?? ''
+      : pendingSettings?.system_prompt ?? ''
   )
   const [mcpEnabled, setMcpEnabled] = useState(
-    conversation?.mcp_enabled ?? pendingSettings?.mcp_enabled ?? false
+    conversation
+      ? conversation.mcp_enabled
+      : pendingSettings?.mcp_enabled ?? false
   )
   const [selectedTools, setSelectedTools] = useState<string[]>(
-    conversation?.mcp_tools ?? pendingSettings?.mcp_tools ?? []
+    conversation ? conversation.mcp_tools : pendingSettings?.mcp_tools ?? []
   )
 
   const handleSave = async () => {

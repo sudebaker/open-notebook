@@ -12,6 +12,7 @@ import { Menu } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConversationList } from '@/components/conversations/ConversationList'
 import { ConversationWorkspace } from '@/components/conversations/ConversationWorkspace'
+import type { PendingConversationSettings } from '@/components/conversations/ConversationSettingsDialog'
 import {
   useConversations,
   useCreateConversation,
@@ -28,6 +29,8 @@ export default function ChatPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [pendingSettings, setPendingSettings] =
+    useState<PendingConversationSettings | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [mobileListOpen, setMobileListOpen] = useState(false)
 
@@ -46,7 +49,15 @@ export default function ChatPage() {
       const created = await createConversation.mutateAsync({
         mode: 'model',
         title: t('chat.newConversation'),
+        ...(pendingSettings
+          ? {
+              system_prompt: pendingSettings.system_prompt,
+              mcp_enabled: pendingSettings.mcp_enabled,
+              mcp_tools: pendingSettings.mcp_tools,
+            }
+          : {}),
       })
+      setPendingSettings(null)
       setActiveId(created.id)
       setMobileListOpen(false)
     } catch (error) {
@@ -171,6 +182,8 @@ export default function ChatPage() {
               conversationId={activeId}
               onSelectConversation={handleSelect}
               onCreated={(conversation) => setActiveId(conversation.id)}
+              pendingSettings={pendingSettings}
+              onPendingSettingsChange={setPendingSettings}
             />
           </div>
         </div>

@@ -64,6 +64,8 @@ interface ConversationWorkspaceProps {
   title?: string
   readOnly?: boolean
   initialInput?: string
+  pendingSettings?: PendingConversationSettings | null
+  onPendingSettingsChange?: (settings: PendingConversationSettings | null) => void
 }
 
 function configCounts(config?: ConversationContextConfig) {
@@ -87,6 +89,8 @@ export function ConversationWorkspace({
   title,
   readOnly: readOnlyOverride = false,
   initialInput,
+  pendingSettings: pendingSettingsOverride,
+  onPendingSettingsChange,
 }: ConversationWorkspaceProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -94,8 +98,16 @@ export function ConversationWorkspace({
   const [selectedNotebookId, setSelectedNotebookId] = useState(notebookId ?? '')
   const [activeId, setActiveId] = useState<string | null>(conversationId ?? null)
   const [pendingModelOverride, setPendingModelOverride] = useState<string | null>(null)
-  const [pendingSettings, setPendingSettings] =
+  const [internalPendingSettings, setInternalPendingSettings] =
     useState<PendingConversationSettings | null>(null)
+  const pendingSettings =
+    pendingSettingsOverride !== undefined
+      ? pendingSettingsOverride
+      : internalPendingSettings
+  const setPendingSettings = (settings: PendingConversationSettings | null) => {
+    if (onPendingSettingsChange) onPendingSettingsChange(settings)
+    else setInternalPendingSettings(settings)
+  }
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [editingMessage, setEditingMessage] = useState<ChatPanelMessage | null>(null)

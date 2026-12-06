@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import ChatPage from './page'
 import { ConversationList } from '@/components/conversations/ConversationList'
@@ -56,9 +56,31 @@ vi.mock('@/components/conversations/ConversationWorkspace', () => ({
   ConversationWorkspace: vi.fn((props: {
     mode: string
     conversationId: string | null
+    pendingSettings?: { mcp_tools: string[] } | null
+    onPendingSettingsChange?: (
+      settings: {
+        system_prompt: string | null
+        mcp_enabled: boolean
+        mcp_tools: string[]
+      } | null
+    ) => void
   }) => (
     <div data-testid="workspace">
       {props.mode}:{props.conversationId ?? 'none'}
+      <button
+        onClick={() =>
+          props.onPendingSettingsChange?.({
+            system_prompt: null,
+            mcp_enabled: true,
+            mcp_tools: ['web_scraper'],
+          })
+        }
+      >
+        set-pending
+      </button>
+      <span data-testid="pending">
+        {props.pendingSettings?.mcp_tools.join(',') ?? 'none'}
+      </span>
     </div>
   )),
 }))
@@ -148,6 +170,30 @@ describe('ChatPage', () => {
     )
     expect(screen.getByTestId('workspace')).toHaveTextContent(
       'model:chat_session:1'
+    )
+  })
+
+  it('applies pending settings when the sidebar creates the first conversation', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue(conversation)
+    vi.mocked(useCreateConversation).mockReturnValue({
+      mutateAsync,
+      mutate: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useCreateConversation>)
+
+    render(<ChatPage />)
+    fireEvent.click(screen.getByText('set-pending'))
+    fireEvent.click(screen.getByText('create-conversation'))
+
+    expect(mutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'model',
+        mcp_enabled: true,
+        mcp_tools: ['web_scraper'],
+      })
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('none')
     )
   })
 
