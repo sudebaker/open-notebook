@@ -236,4 +236,82 @@ describe('ConversationWorkspace', () => {
       })
     )
   })
+
+  it('shows the settings gear before any conversation exists in model mode', () => {
+    vi.mocked(useConversations).mockReturnValue({
+      data: [],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useConversations>)
+    vi.mocked(useConversation).mockReturnValue(
+      conversationHook({ conversation: null })
+    )
+
+    render(<ConversationWorkspace mode="model" />)
+
+    expect(
+      screen.getByRole('button', { name: 'navigation.settings' })
+    ).toBeInTheDocument()
+  })
+
+  it('applies pending MCP settings when the first message creates the conversation', async () => {
+    vi.mocked(useConversations).mockReturnValue({
+      data: [],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useConversations>)
+    vi.mocked(useConversation).mockReturnValue(
+      conversationHook({ conversation: null })
+    )
+    vi.mocked(useMcpTools).mockReturnValue({
+      data: {
+        tools: [
+          {
+            name: 'web_scraper',
+            description: 'Fetch a page',
+            input_schema: { type: 'object' },
+          },
+        ],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useMcpTools>)
+    const create = mutation()
+    vi.mocked(useCreateConversation).mockReturnValue(
+      create as unknown as ReturnType<typeof useCreateConversation>
+    )
+
+    render(<ConversationWorkspace mode="model" />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'navigation.settings' }))
+    fireEvent.click(screen.getByLabelText('chat.mcpTools'))
+    fireEvent.click(screen.getByText('web_scraper'))
+    fireEvent.click(screen.getByRole('button', { name: 'common.saveChanges' }))
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'hello' } })
+    fireEvent.click(screen.getByRole('button', { name: 'chat.send' }))
+
+    await waitFor(() =>
+      expect(create.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: 'model',
+          mcp_enabled: true,
+          mcp_tools: ['web_scraper'],
+        })
+      )
+    )
+  })
+
+  it('keeps the settings gear hidden before a conversation in RAG mode', () => {
+    vi.mocked(useConversations).mockReturnValue({
+      data: [],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useConversations>)
+    vi.mocked(useConversation).mockReturnValue(
+      conversationHook({ conversation: null })
+    )
+
+    render(<ConversationWorkspace mode="rag" notebookId="notebook:1" />)
+
+    expect(
+      screen.queryByRole('button', { name: 'navigation.settings' })
+    ).toBeNull()
+  })
 })

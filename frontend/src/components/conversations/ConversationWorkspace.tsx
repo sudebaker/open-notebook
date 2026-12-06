@@ -23,7 +23,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Download, Settings2, Share2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ChatPanel, type ChatPanelMessage } from '@/components/sources/ChatPanel'
-import { ConversationSettingsDialog } from '@/components/conversations/ConversationSettingsDialog'
+import { ConversationSettingsDialog, type PendingConversationSettings } from '@/components/conversations/ConversationSettingsDialog'
 import { ShareConversationDialog } from '@/components/conversations/ShareConversationDialog'
 import { AttachmentPicker } from '@/components/conversations/AttachmentPicker'
 import { useConversation } from '@/lib/hooks/use-conversation'
@@ -94,6 +94,8 @@ export function ConversationWorkspace({
   const [selectedNotebookId, setSelectedNotebookId] = useState(notebookId ?? '')
   const [activeId, setActiveId] = useState<string | null>(conversationId ?? null)
   const [pendingModelOverride, setPendingModelOverride] = useState<string | null>(null)
+  const [pendingSettings, setPendingSettings] =
+    useState<PendingConversationSettings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [editingMessage, setEditingMessage] = useState<ChatPanelMessage | null>(null)
@@ -184,8 +186,16 @@ export function ConversationWorkspace({
           ...(effectiveNotebookId ? { notebook_id: effectiveNotebookId } : {}),
           title: sessionTitle || t('chat.newConversation'),
           model_override: pendingModelOverride,
+          ...(pendingSettings
+            ? {
+                system_prompt: pendingSettings.system_prompt,
+                mcp_enabled: pendingSettings.mcp_enabled,
+                mcp_tools: pendingSettings.mcp_tools,
+              }
+            : {}),
         })
         setPendingModelOverride(null)
+        setPendingSettings(null)
         selectConversation(created.id)
         onCreated?.(created)
       } catch (error) {
@@ -207,6 +217,7 @@ export function ConversationWorkspace({
       mode,
       effectiveNotebookId,
       pendingModelOverride,
+      pendingSettings,
       selectConversation,
       onCreated,
       t,
@@ -223,9 +234,17 @@ export function ConversationWorkspace({
             ...(effectiveNotebookId ? { notebook_id: effectiveNotebookId } : {}),
             title: content.length > 30 ? `${content.slice(0, 30)}...` : content,
             model_override: modelOverride ?? pendingModelOverride,
+            ...(pendingSettings
+              ? {
+                  system_prompt: pendingSettings.system_prompt,
+                  mcp_enabled: pendingSettings.mcp_enabled,
+                  mcp_tools: pendingSettings.mcp_tools,
+                }
+              : {}),
           })
           targetId = created.id
           setPendingModelOverride(null)
+          setPendingSettings(null)
           setActiveId(created.id)
           onCreated?.(created)
           onSelectConversation?.(created.id)
@@ -257,6 +276,7 @@ export function ConversationWorkspace({
       mode,
       effectiveNotebookId,
       pendingModelOverride,
+      pendingSettings,
       onCreated,
       onSelectConversation,
       conversation,
@@ -403,7 +423,7 @@ export function ConversationWorkspace({
           )}
         </div>
 
-        {activeId && (
+        {(mode === 'model' || activeId) && (
           <div className="flex items-center gap-1">
             {!isReadOnly && (
               <Button
@@ -416,25 +436,29 @@ export function ConversationWorkspace({
                 <Settings2 className="h-3.5 w-3.5" />
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2"
-              onClick={handleExport}
-              aria-label={t('chat.exportMarkdown')}
-            >
-              <Download className="h-3.5 w-3.5" />
-            </Button>
-            {!isReadOnly && !currentConversation?.shared && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2"
-                onClick={() => setShareOpen(true)}
-                aria-label={t('chat.share')}
-              >
-                <Share2 className="h-3.5 w-3.5" />
-              </Button>
+            {activeId && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2"
+                  onClick={handleExport}
+                  aria-label={t('chat.exportMarkdown')}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                </Button>
+                {!isReadOnly && !currentConversation?.shared && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2"
+                    onClick={() => setShareOpen(true)}
+                    aria-label={t('chat.share')}
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </>
             )}
           </div>
         )}
@@ -553,6 +577,9 @@ export function ConversationWorkspace({
       {settingsOpen && (
         <ConversationSettingsDialog
           conversation={currentConversation}
+          mode={mode}
+          pendingSettings={pendingSettings}
+          onSavePendingSettings={setPendingSettings}
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
         />
