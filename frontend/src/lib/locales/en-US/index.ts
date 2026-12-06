@@ -521,6 +521,7 @@ export const enUS = {
     startConversationNotebook: "Start a conversation about this notebook",
     startConversationModel: "Start a conversation",
     askQuestions: "Ask questions to understand the content better",
+    suggestedQuestions: "Suggested questions",
     pressToSend: "Press {{key}} to send",
     model: "Model",
     createToStart: "Create a session to start.",

@@ -544,6 +544,7 @@ export function ConversationWorkspace({
           loadingSessions={conversationsQuery.isLoading}
           notebookContextStats={contextStats}
           notebookId={effectiveNotebookId}
+          suggestions={conversation.suggestions}
           readOnly={isReadOnly}
           initialInput={initialInput}
           attachmentControls={

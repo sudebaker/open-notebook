@@ -523,6 +523,7 @@ export const caES = {
     startConversationNotebook: "Inicia una conversa sobre aquest quadern",
     startConversationModel: "Inicia una conversa",
     askQuestions: "Fes preguntes per entendre millor el contingut",
+    suggestedQuestions: "Preguntes suggerides",
     pressToSend: "Prem {{key}} per enviar",
     model: "Model",
     createToStart: "Crea una sessió per començar.",

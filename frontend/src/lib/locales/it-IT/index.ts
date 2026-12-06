@@ -523,6 +523,7 @@ export const itIT = {
     startConversationNotebook: "Inizia una conversazione su questo quaderno",
     startConversationModel: "Inizia una conversazione",
     askQuestions: "Fai domande per capire meglio il contenuto",
+    suggestedQuestions: "Domande suggerite",
     pressToSend: "Premi {{key}} per inviare",
     model: "Modello",
     createToStart: "Crea una sessione per iniziare.",

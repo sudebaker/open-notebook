@@ -523,6 +523,7 @@ export const bnIN = {
     startConversationNotebook: "এই নোটবুক সম্পর্কে কথোপকথন শুরু করুন",
     startConversationModel: "একটি কথোপকথন শুরু করুন",
     askQuestions: "বিষয়বস্তু ভাল ভাবে বুঝতে প্রশ্ন করুন",
+    suggestedQuestions: "প্রস্তাবিত প্রশ্ন",
     pressToSend: "পাঠাতে {{key}} চাপুন",
     model: "মডেল",
     createToStart: "শুরু করতে একটি সেশন তৈরি করুন।",

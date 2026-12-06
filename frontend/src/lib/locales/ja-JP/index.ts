@@ -523,6 +523,7 @@ export const jaJP = {
     startConversationNotebook: "このノートブックについて会話を始めましょう",
     startConversationModel: "会話を始めましょう",
     askQuestions: "コンテンツをより深く理解するために質問してください",
+    suggestedQuestions: "おすすめの質問",
     pressToSend: "{{key}}を押して送信",
     model: "モデル",
     createToStart: "セッションを作成して開始",

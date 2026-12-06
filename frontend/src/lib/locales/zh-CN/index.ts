@@ -523,6 +523,7 @@ export const zhCN = {
     startConversationNotebook: "开始针对此笔记本进行对话",
     startConversationModel: "开始对话",
     askQuestions: "提出问题以更好地理解内容",
+    suggestedQuestions: "推荐问题",
     pressToSend: "按 {{key}} 发送",
     model: "模型",
     createToStart: "创建一个会话以开始。",

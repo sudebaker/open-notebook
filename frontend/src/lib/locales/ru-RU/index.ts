@@ -523,6 +523,7 @@ export const ruRU = {
     startConversationNotebook: "Начните разговор об этом блокноте",
     startConversationModel: "Начните разговор",
     askQuestions: "Задавайте вопросы, чтобы лучше понять содержимое",
+    suggestedQuestions: "Предложенные вопросы",
     pressToSend: "Нажмите {{key}} для отправки",
     model: "Модель",
     createToStart: "Создайте сессию для начала.",

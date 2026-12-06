@@ -523,6 +523,7 @@ export const plPL = {
     startConversationNotebook: "Rozpocznij rozmowę o tym notatniku",
     startConversationModel: "Rozpocznij rozmowę",
     askQuestions: "Zadawaj pytania, aby lepiej zrozumieć treść",
+    suggestedQuestions: "Sugerowane pytania",
     pressToSend: "Naciśnij {{key}}, aby wysłać",
     model: "Model",
     createToStart: "Utwórz sesję, aby rozpocząć.",

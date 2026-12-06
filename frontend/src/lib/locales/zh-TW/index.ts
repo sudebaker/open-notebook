@@ -523,6 +523,7 @@ export const zhTW = {
     startConversationNotebook: "開始針對此筆記本進行對話",
     startConversationModel: "開始對話",
     askQuestions: "提出問題以更好地理解內容",
+    suggestedQuestions: "推薦問題",
     pressToSend: "按 {{key}} 發送",
     model: "模型",
     createToStart: "新增一個會話以開始。",

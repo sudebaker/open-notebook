@@ -345,4 +345,19 @@ describe('ChatPanel shared workspace extensions', () => {
     expect(screen.getByPlaceholderText(/chat.sendPlaceholderModel/)).toBeInTheDocument()
     expect(screen.queryByText('chat.startConversationSource')).not.toBeInTheDocument()
   })
+
+  it('renders the follow-up suggestions and sends one on click', () => {
+    const onSendMessage = vi.fn().mockResolvedValue(true)
+    render(
+      <ChatPanel
+        {...baseProps}
+        onSendMessage={onSendMessage}
+        suggestions={['What is X?', 'Why does it matter?', 'How is it measured?']}
+      />
+    )
+
+    expect(screen.getByText('chat.suggestedQuestions')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Why does it matter?' }))
+    expect(onSendMessage).toHaveBeenCalledWith('Why does it matter?')
+  })
 })

@@ -523,6 +523,7 @@ export const ptBR = {
     startConversationNotebook: "Inicie uma conversa sobre este caderno",
     startConversationModel: "Inicie uma conversa",
     askQuestions: "Faça perguntas para entender melhor o conteúdo",
+    suggestedQuestions: "Perguntas sugeridas",
     pressToSend: "Pressione {{key}} para enviar",
     model: "Modelo",
     createToStart: "Crie uma sessão para começar.",

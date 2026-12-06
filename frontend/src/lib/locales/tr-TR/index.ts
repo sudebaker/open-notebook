@@ -523,6 +523,7 @@ export const trTR = {
     startConversationNotebook: "Bu defter hakkında sohbet başlatın",
     startConversationModel: "Bir sohbet başlatın",
     askQuestions: "İçeriği daha iyi anlamak için sorular sorun",
+    suggestedQuestions: "Önerilen sorular",
     pressToSend: "Göndermek için {{key}} tuşuna basın",
     model: "Model",
     createToStart: "Başlamak için bir oturum oluşturun.",

@@ -429,6 +429,7 @@ export type ConversationStreamEvent =
   | { type: 'token'; content: string }
   | { type: 'citations'; citations: ConversationCitation[] }
   | { type: 'message_complete'; id: string; model?: string | null }
+  | { type: 'suggestions'; suggestions: string[] }
   | { type: 'tool_approval_required'; tool_call: ConversationToolCall }
   | {
       type: 'tool_result'

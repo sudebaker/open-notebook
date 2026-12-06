@@ -102,6 +102,9 @@ interface ChatPanelProps {
   onRegenerateMessage?: (message: ChatPanelMessage) => void
   readOnly?: boolean
   initialInput?: string
+  draftVersion?: number
+  suggestions?: string[]
+  onNewChatFromSelection?: (text: string) => void
 }
 
 export function ChatPanel({
@@ -134,6 +137,9 @@ export function ChatPanel({
   onRegenerateMessage,
   readOnly = false,
   initialInput,
+  draftVersion = 0,
+  suggestions = [],
+  onNewChatFromSelection,
 }: ChatPanelProps) {
   const { t } = useTranslation()
   const [sessionManagerOpen, setSessionManagerOpen] = useState(false)
@@ -240,6 +246,27 @@ export function ChatPanel({
                   onRegenerateMessage={message.id === latestAiId ? onRegenerateMessage : undefined}
                 />
               ))
+            )}
+            {!isStreaming && !readOnly && suggestions.length > 0 && (
+              <div className="pt-1">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {t('chat.suggestedQuestions')}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {suggestions.map((question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      onClick={() => {
+                        void onSendMessage(question)
+                      }}
+                      className="rounded-full border bg-card px-3 py-1.5 text-left text-xs transition-colors hover:border-teal hover:bg-teal-tint"
+                    >
+                      {question}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
             {isStreaming && (
               <div className="flex gap-3 justify-start">

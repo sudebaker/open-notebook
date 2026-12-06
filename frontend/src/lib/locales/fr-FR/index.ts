@@ -523,6 +523,7 @@ export const frFR = {
     startConversationNotebook: "Commencer une conversation sur ce carnet",
     startConversationModel: "Commencez une conversation",
     askQuestions: "Posez des questions pour mieux comprendre le contenu",
+    suggestedQuestions: "Questions suggérées",
     pressToSend: "Appuyez sur {{key}} pour envoyer",
     model: "Modèle",
     createToStart: "Créez une session pour commencer.",

@@ -106,6 +106,50 @@ describe('useConversation', () => {
     })
   })
 
+  it('keeps streamed follow-up suggestions until the next send', async () => {
+    vi.mocked(conversationsApi.sendMessage).mockImplementation(() =>
+      events([
+        { type: 'user_message', id: 'chat_message:10', content: 'hello' },
+        { type: 'token', content: 'Hi' },
+        { type: 'message_complete', id: 'chat_message:11' },
+        {
+          type: 'suggestions',
+          suggestions: ['What is X?', 'Why does it matter?', 'How is it measured?'],
+        },
+        { type: 'complete' },
+      ])
+    )
+
+    const { result } = renderHook(() => useConversation('chat_session:1'), {
+      wrapper: wrapper(makeClient()),
+    })
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    await act(async () => {
+      await result.current.sendMessage('hello')
+    })
+
+    expect(result.current.suggestions).toEqual([
+      'What is X?',
+      'Why does it matter?',
+      'How is it measured?',
+    ])
+
+    vi.mocked(conversationsApi.sendMessage).mockImplementation(() =>
+      events([
+        { type: 'user_message', id: 'chat_message:12', content: 'again' },
+        { type: 'token', content: 'ok' },
+        { type: 'message_complete', id: 'chat_message:13' },
+        { type: 'complete' },
+      ])
+    )
+    await act(async () => {
+      await result.current.sendMessage('again')
+    })
+
+    expect(result.current.suggestions).toEqual([])
+  })
+
   it('stops on tool_approval_required and resumes after approval', async () => {
     const pendingCall = {
       id: 'chat_tool_call:1',

@@ -526,6 +526,7 @@ export const deDE = {
     startConversationNotebook: "Starte eine Unterhaltung zu diesem Notebook",
     startConversationModel: "Starte eine Unterhaltung",
     askQuestions: "Stelle Fragen, um den Inhalt besser zu verstehen",
+    suggestedQuestions: "Vorgeschlagene Fragen",
     pressToSend: "Drücke {{key}} zum Senden",
     model: "Modell",
     createToStart: "Erstelle eine Sitzung, um zu starten.",

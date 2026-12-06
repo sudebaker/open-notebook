@@ -59,6 +59,7 @@ export function useConversation(sessionId?: string | null) {
     useState<ConversationToolCall | null>(null)
   const [isDeciding, setIsDeciding] = useState(false)
   const [attachments, setAttachments] = useState<ConversationAttachment[]>([])
+  const [suggestions, setSuggestions] = useState<string[]>([])
 
   const conversationQuery = useConversationSummary(sessionId)
   const messagesQuery = useConversationMessages(sessionId)
@@ -72,6 +73,7 @@ export function useConversation(sessionId?: string | null) {
       setMessages([])
       setAttachments([])
       setPendingToolCall(null)
+      setSuggestions([])
       return
     }
     if (streamingRef.current) return
@@ -82,6 +84,7 @@ export function useConversation(sessionId?: string | null) {
       setAttachments(
         (messagesQuery.data ?? []).flatMap((message) => message.attachments ?? [])
       )
+      setSuggestions([])
       return
     }
 
@@ -187,6 +190,10 @@ export function useConversation(sessionId?: string | null) {
             state.aiId = persistedId
             break
           }
+          case 'suggestions': {
+            setSuggestions(event.suggestions ?? [])
+            break
+          }
           case 'tool_approval_required': {
             setPendingToolCall(event.tool_call)
             // Stop reading: the turn resumes from the decision endpoint.
@@ -233,6 +240,7 @@ export function useConversation(sessionId?: string | null) {
         attachments: [],
       }
       setMessages((prev) => [...prev, optimisticUser])
+      setSuggestions([])
       streamingRef.current = true
       setIsStreaming(true)
 
@@ -295,6 +303,7 @@ export function useConversation(sessionId?: string | null) {
         }
         return next
       })
+      setSuggestions([])
 
       streamingRef.current = true
       setIsStreaming(true)
@@ -332,6 +341,7 @@ export function useConversation(sessionId?: string | null) {
       const lastAi = [...messages]
         .reverse()
         .find((message) => message.type === 'ai')
+      setSuggestions([])
       setIsDeciding(true)
       streamingRef.current = true
       setIsStreaming(true)
@@ -404,6 +414,7 @@ export function useConversation(sessionId?: string | null) {
     readOnly: !!conversationQuery.data?.shared,
     messages,
     attachments,
+    suggestions,
     isStreaming,
     pendingToolCall,
     isDeciding,
