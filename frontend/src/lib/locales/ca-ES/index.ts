@@ -243,6 +243,7 @@ export const caES = {
     users: "Usuaris",
     chat: "Xat",
     ragAndSearch: "RAG i cerca",
+    askAndSearch: "Preguntar i cercar",
   },
   users: {
     title: "Usuaris",

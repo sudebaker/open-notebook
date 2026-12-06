@@ -243,6 +243,7 @@ export const esES = {
     users: "Usuarios",
     chat: "Chat",
     ragAndSearch: "RAG y búsqueda",
+    askAndSearch: "Preguntar y buscar",
   },
   users: {
     title: "Usuarios",

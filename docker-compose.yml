@@ -24,7 +24,9 @@ services:
     pull_policy: always
 
   open_notebook:
-    image: lfnovo/open_notebook:v1-latest
+    # House fork image, rebuilt from main by the dev workflow. Override with
+    # OPEN_NOTEBOOK_IMAGE to pin a release or point at a local build.
+    image: ${OPEN_NOTEBOOK_IMAGE:-ghcr.io/sudebaker/open-notebook:v1-dev}
     ports:
       - "8502:8502"  # Web UI
       - "5055:5055"  # REST API

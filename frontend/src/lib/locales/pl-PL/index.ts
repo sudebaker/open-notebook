@@ -243,6 +243,7 @@ export const plPL = {
     users: "Użytkownicy",
     chat: "Czat",
     ragAndSearch: "RAG i wyszukiwanie",
+    askAndSearch: "Zapytaj i szukaj",
   },
   users: {
     title: "Użytkownicy",

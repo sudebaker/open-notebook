@@ -243,6 +243,7 @@ export const ptBR = {
     users: "Usuários",
     chat: "Chat",
     ragAndSearch: "RAG e pesquisa",
+    askAndSearch: "Perguntar e pesquisar",
   },
   users: {
     title: "Usuários",

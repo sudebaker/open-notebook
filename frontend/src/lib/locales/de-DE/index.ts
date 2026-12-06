@@ -246,6 +246,7 @@ export const deDE = {
     users: "Benutzer",
     chat: "Chat",
     ragAndSearch: "RAG & Suche",
+    askAndSearch: "Fragen & Suchen",
   },
   users: {
     title: "Benutzer",

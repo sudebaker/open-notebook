@@ -243,6 +243,7 @@ export const itIT = {
     users: "Utenti",
     chat: "Chat",
     ragAndSearch: "RAG e ricerca",
+    askAndSearch: "Chiedi e cerca",
   },
   users: {
     title: "Utenti",

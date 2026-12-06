@@ -243,6 +243,7 @@ export const jaJP = {
     users: "ユーザー",
     chat: "チャット",
     ragAndSearch: "RAG と検索",
+    askAndSearch: "質問と検索",
   },
   users: {
     title: "ユーザー",

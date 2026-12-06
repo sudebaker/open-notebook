@@ -243,6 +243,7 @@ export const bnIN = {
     users: "ব্যবহারকারীগণ",
     chat: "চ্যাট",
     ragAndSearch: "RAG ও অনুসন্ধান",
+    askAndSearch: "জিজ্ঞাসা ও অনুসন্ধান",
   },
   users: {
     title: "ব্যবহারকারী",

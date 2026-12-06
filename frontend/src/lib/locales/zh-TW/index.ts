@@ -243,6 +243,7 @@ export const zhTW = {
     users: "使用者",
     chat: "對話",
     ragAndSearch: "RAG 與搜尋",
+    askAndSearch: "提問與搜尋",
   },
   users: {
     title: "使用者",

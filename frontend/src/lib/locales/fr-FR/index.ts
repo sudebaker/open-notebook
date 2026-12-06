@@ -243,6 +243,7 @@ export const frFR = {
     users: "Utilisateurs",
     chat: "Chat",
     ragAndSearch: "RAG et recherche",
+    askAndSearch: "Demander et rechercher",
   },
   users: {
     title: "Utilisateurs",

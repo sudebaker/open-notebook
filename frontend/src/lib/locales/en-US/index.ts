@@ -241,6 +241,7 @@ export const enUS = {
     users: "Users",
     chat: "Chat",
     ragAndSearch: "RAG & Search",
+    askAndSearch: "Ask & Search",
   },
   users: {
     title: "Users",

@@ -243,6 +243,7 @@ export const trTR = {
     users: "Kullanıcılar",
     chat: "Sohbet",
     ragAndSearch: "RAG ve Arama",
+    askAndSearch: "Sor ve ara",
   },
   users: {
     title: "Kullanıcılar",

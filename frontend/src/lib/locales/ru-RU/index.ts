@@ -243,6 +243,7 @@ export const ruRU = {
     users: "Пользователи",
     chat: "Чат",
     ragAndSearch: "RAG и поиск",
+    askAndSearch: "Спросить и найти",
   },
   users: {
     title: "Пользователи",

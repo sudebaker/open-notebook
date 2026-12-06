@@ -1,4 +1,5 @@
 import asyncio
+import os
 import time
 import tomllib
 from pathlib import Path
@@ -25,6 +26,12 @@ _version_cache: dict = {
 
 # Cache TTL in seconds (24 hours)
 VERSION_CACHE_TTL = 24 * 60 * 60
+
+# The house fork owns the images and the version stream shown in Advanced.
+# Override with OPEN_NOTEBOOK_VERSION_REPOSITORY for another deployment.
+VERSION_REPOSITORY = os.environ.get(
+    "OPEN_NOTEBOOK_VERSION_REPOSITORY", "https://github.com/sudebaker/open-notebook"
+)
 
 
 def get_version() -> str:
@@ -66,7 +73,7 @@ async def get_latest_version_cached(current_version: str) -> tuple[Optional[str]
 
         # Fetch latest version from GitHub with 10-second timeout
         latest_version = await get_version_from_github_async(
-            "https://github.com/lfnovo/open-notebook", "main"
+            VERSION_REPOSITORY, "main"
         )
 
         logger.info(

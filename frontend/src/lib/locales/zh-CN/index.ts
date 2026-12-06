@@ -243,6 +243,7 @@ export const zhCN = {
     users: "用户",
     chat: "对话",
     ragAndSearch: "RAG 与搜索",
+    askAndSearch: "提问与搜索",
   },
   users: {
     title: "用户",
