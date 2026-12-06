@@ -84,7 +84,7 @@ interface ChatPanelProps {
   loadingSessions?: boolean
   // Generic props for reusability
   title?: string
-  contextType?: 'source' | 'notebook'
+  contextType?: 'source' | 'notebook' | 'model'
   // Notebook context stats (for notebook chat)
   notebookContextStats?: NotebookContextStats
   // Notebook ID for saving notes
@@ -164,6 +164,14 @@ export function ChatPanel({
 
   const latestAiId = [...messages].reverse().find((message) => message.type === 'ai')?.id
   const latestHumanId = [...messages].reverse().find((message) => message.type === 'human')?.id
+  const emptyStateMessage =
+    contextType === 'source'
+      ? t('chat.startConversationSource')
+      : contextType === 'notebook'
+        ? t('chat.startConversationNotebook')
+        : t('chat.startConversationModel')
+  const sendPlaceholder =
+    contextType === 'model' ? t('chat.sendPlaceholderModel') : t('chat.sendPlaceholder')
 
   return (
     <>
@@ -172,7 +180,7 @@ export function ChatPanel({
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">
             <span aria-hidden className="h-3.5 w-[3px] rounded-full bg-teal" />
-            {title || (contextType === 'source' ? t('chat.chatWith', { name: t('navigation.sources') }) : t('chat.chatWith', { name: t('common.notebook') }))}
+            {title || (contextType === 'source' ? t('chat.chatWith', { name: t('navigation.sources') }) : contextType === 'notebook' ? t('chat.chatWith', { name: t('common.notebook') }) : t('navigation.chat'))}
           </CardTitle>
           <div className="flex items-center gap-1">
             {!readOnly && onSelectSession && onCreateSession && onDeleteSession && (
@@ -215,7 +223,7 @@ export function ChatPanel({
               <div className="text-center text-muted-foreground py-8">
                 <Bot className="h-12 w-12 mx-auto mb-4 opacity-50" />
                 <p className="text-sm">
-                  {contextType === 'source' ? t('chat.startConversationSource') : t('chat.startConversationNotebook')}
+                  {emptyStateMessage}
                 </p>
                 <p className="text-xs mt-2">{t('chat.askQuestions')}</p>
               </div>
@@ -351,6 +359,7 @@ export function ChatPanel({
             onModelChange={onModelChange}
             onAttachFiles={onAttachFiles}
             initialInput={initialInput}
+            sendPlaceholder={sendPlaceholder}
           />
         )}
       </CardContent>
@@ -369,6 +378,7 @@ interface ChatComposerProps {
   onModelChange?: (model?: string) => void
   onAttachFiles?: (files: File[]) => void
   initialInput?: string
+  sendPlaceholder: string
 }
 
 function ChatComposer({
@@ -378,6 +388,7 @@ function ChatComposer({
   onModelChange,
   onAttachFiles,
   initialInput,
+  sendPlaceholder,
 }: ChatComposerProps) {
   const { t } = useTranslation()
   const chatInputId = useId()
@@ -506,7 +517,7 @@ function ChatComposer({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={`${t('chat.sendPlaceholder')} (${t('chat.pressToSend', { key: keyHint })})`}
+          placeholder={`${sendPlaceholder} (${t('chat.pressToSend', { key: keyHint })})`}
           disabled={isStreaming}
           className="flex-1 min-h-[40px] max-h-[100px] resize-none py-2 px-3 min-w-0"
           rows={1}

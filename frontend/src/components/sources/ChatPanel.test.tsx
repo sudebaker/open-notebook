@@ -329,4 +329,20 @@ describe('ChatPanel shared workspace extensions', () => {
       expect.objectContaining({ id: 'm2' })
     )
   })
+
+  it('uses mode-neutral copy for the global model chat', () => {
+    render(
+      <ChatPanel
+        messages={[]}
+        isStreaming={false}
+        contextIndicators={null}
+        onSendMessage={vi.fn()}
+        contextType="model"
+      />
+    )
+
+    expect(screen.getByText('chat.startConversationModel')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(/chat.sendPlaceholderModel/)).toBeInTheDocument()
+    expect(screen.queryByText('chat.startConversationSource')).not.toBeInTheDocument()
+  })
 })

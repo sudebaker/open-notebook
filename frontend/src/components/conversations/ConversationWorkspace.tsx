@@ -464,7 +464,7 @@ export function ConversationWorkspace({
       <div className="flex-1 min-h-0">
         <ChatPanel
           title={workspaceTitle}
-          contextType={mode === 'rag' ? 'notebook' : 'source'}
+          contextType={mode === 'rag' ? 'notebook' : 'model'}
           messages={conversation.messages}
           isStreaming={conversation.isStreaming || conversation.isDeciding}
           contextIndicators={null}
