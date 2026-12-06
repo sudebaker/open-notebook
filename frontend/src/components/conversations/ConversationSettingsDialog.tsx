@@ -20,37 +20,63 @@ import { toast } from 'sonner'
 import { useTranslation } from '@/lib/hooks/use-translation'
 import { useMcpTools, useUpdateConversation } from '@/lib/hooks/use-conversations'
 import { getApiErrorMessage } from '@/lib/utils/error-handler'
-import type { Conversation } from '@/lib/types/api'
+import type { Conversation, ConversationMode } from '@/lib/types/api'
+
+export interface PendingConversationSettings {
+  system_prompt: string | null
+  mcp_enabled: boolean
+  mcp_tools: string[]
+}
 
 interface ConversationSettingsDialogProps {
   conversation: Conversation | null
   open: boolean
   onOpenChange: (open: boolean) => void
+  mode?: ConversationMode
+  pendingSettings?: PendingConversationSettings | null
+  onSavePendingSettings?: (settings: PendingConversationSettings) => void
 }
 
 export function ConversationSettingsDialog({
   conversation,
   open,
   onOpenChange,
+  mode = 'model',
+  pendingSettings,
+  onSavePendingSettings,
 }: ConversationSettingsDialogProps) {
   const { t } = useTranslation()
   const update = useUpdateConversation(conversation?.id)
   const { data: mcpTools, isLoading: loadingTools } = useMcpTools(
     conversation?.id,
-    open && !!conversation
+    open
   )
+  const resolvedMode = conversation?.mode ?? mode
 
   const [title, setTitle] = useState(conversation?.title ?? '')
   const [folder, setFolder] = useState(conversation?.folder ?? '')
   const [pinned, setPinned] = useState(conversation?.pinned ?? false)
-  const [systemPrompt, setSystemPrompt] = useState(conversation?.system_prompt ?? '')
-  const [mcpEnabled, setMcpEnabled] = useState(conversation?.mcp_enabled ?? false)
+  const [systemPrompt, setSystemPrompt] = useState(
+    conversation?.system_prompt ?? pendingSettings?.system_prompt ?? ''
+  )
+  const [mcpEnabled, setMcpEnabled] = useState(
+    conversation?.mcp_enabled ?? pendingSettings?.mcp_enabled ?? false
+  )
   const [selectedTools, setSelectedTools] = useState<string[]>(
-    conversation?.mcp_tools ?? []
+    conversation?.mcp_tools ?? pendingSettings?.mcp_tools ?? []
   )
 
   const handleSave = async () => {
-    if (!conversation) return
+    if (!conversation) {
+      onSavePendingSettings?.({
+        system_prompt: systemPrompt.trim() || null,
+        mcp_enabled: mcpEnabled,
+        mcp_tools: selectedTools,
+      })
+      toast.success(t('common.success'))
+      onOpenChange(false)
+      return
+    }
     try {
       await update.mutateAsync({
         title: title.trim() || conversation.title,
@@ -95,40 +121,44 @@ export function ConversationSettingsDialog({
         <DialogHeader>
           <DialogTitle>{t('chat.conversationSettings')}</DialogTitle>
           <DialogDescription>
-            {conversation?.mode === 'rag' ? t('chat.modeRag') : t('chat.modeModel')}
+            {resolvedMode === 'rag' ? t('chat.modeRag') : t('chat.modeModel')}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="conversation-title">{t('common.title')}</Label>
-            <Input
-              id="conversation-title"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </div>
+          {conversation && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="conversation-title">{t('common.title')}</Label>
+                <Input
+                  id="conversation-title"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="conversation-folder">{t('chat.folder')}</Label>
-            <Input
-              id="conversation-folder"
-              value={folder}
-              onChange={(event) => setFolder(event.target.value)}
-              placeholder={t('chat.folder')}
-            />
-          </div>
+              <div className="space-y-2">
+                <Label htmlFor="conversation-folder">{t('chat.folder')}</Label>
+                <Input
+                  id="conversation-folder"
+                  value={folder}
+                  onChange={(event) => setFolder(event.target.value)}
+                  placeholder={t('chat.folder')}
+                />
+              </div>
 
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={pinned}
-              onCheckedChange={(checked) => setPinned(checked === true)}
-            />
-            <Pin className="h-3.5 w-3.5" />
-            {pinned ? t('chat.unpin') : t('chat.pin')}
-          </label>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={pinned}
+                  onCheckedChange={(checked) => setPinned(checked === true)}
+                />
+                <Pin className="h-3.5 w-3.5" />
+                {pinned ? t('chat.unpin') : t('chat.pin')}
+              </label>
+            </>
+          )}
 
-          {conversation?.mode !== 'rag' && (
+          {resolvedMode !== 'rag' && (
             <>
               <div className="space-y-2">
                 <Label htmlFor="conversation-system-prompt">

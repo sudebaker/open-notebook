@@ -254,6 +254,55 @@ describe('ConversationSettingsDialog', () => {
       })
     )
   })
+
+  it('saves MCP choices as pending settings when no conversation exists yet', async () => {
+    const onSavePendingSettings = vi.fn()
+    const update = mutation()
+    vi.mocked(useUpdateConversation).mockReturnValue(
+      update as unknown as ReturnType<typeof useUpdateConversation>
+    )
+
+    render(
+      <ConversationSettingsDialog
+        conversation={null}
+        mode="model"
+        pendingSettings={null}
+        onSavePendingSettings={onSavePendingSettings}
+        open
+        onOpenChange={vi.fn()}
+      />
+    )
+
+    fireEvent.click(screen.getByLabelText('chat.mcpTools'))
+    fireEvent.click(screen.getByText('web_scraper'))
+    fireEvent.change(screen.getByLabelText('chat.systemPrompt'), {
+      target: { value: 'Answer briefly' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'common.saveChanges' }))
+
+    await waitFor(() =>
+      expect(onSavePendingSettings).toHaveBeenCalledWith({
+        system_prompt: 'Answer briefly',
+        mcp_enabled: true,
+        mcp_tools: ['web_scraper'],
+      })
+    )
+    expect(update.mutateAsync).not.toHaveBeenCalled()
+    expect(screen.queryByLabelText('common.title')).not.toBeInTheDocument()
+  })
+
+  it('does not offer MCP tools for a RAG conversation', () => {
+    render(
+      <ConversationSettingsDialog
+        conversation={{ ...conversation, mode: 'rag' }}
+        mode="rag"
+        open
+        onOpenChange={vi.fn()}
+      />
+    )
+
+    expect(screen.queryByLabelText('chat.mcpTools')).not.toBeInTheDocument()
+  })
 })
 
 describe('Conversation export', () => {
