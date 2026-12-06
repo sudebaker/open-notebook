@@ -274,6 +274,10 @@ describe('ChatPanel shared workspace extensions', () => {
     fireEvent.mouseUp(node)
   }
 
+  // The toolbar appears on a timeout after mouse-up; give it a chance before
+  // asserting that nothing shows up.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+
   const baseProps = {
     messages: [],
     isStreaming: false,
@@ -450,6 +454,53 @@ describe('ChatPanel shared workspace extensions', () => {
     )
 
     selectText('Question')
-    await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull())
+    await settle()
+    expect(screen.queryByRole('toolbar')).toBeNull()
+  })
+
+  it('hides selection actions in a read-only conversation', async () => {
+    render(
+      <ChatPanel
+        {...baseProps}
+        readOnly
+        currentSessionId="chat_session:1"
+        messages={[
+          {
+            id: 'm1',
+            type: 'ai',
+            content: 'The answer text',
+            status: 'complete',
+          },
+        ]}
+        onNewChatFromSelection={vi.fn()}
+      />
+    )
+
+    selectText('The answer text')
+    await settle()
+    expect(screen.queryByRole('toolbar')).toBeNull()
+  })
+
+  it('hides selection actions while the answer is streaming', async () => {
+    render(
+      <ChatPanel
+        {...baseProps}
+        isStreaming
+        currentSessionId="chat_session:1"
+        messages={[
+          {
+            id: 'm1',
+            type: 'ai',
+            content: 'The answer text',
+            status: 'complete',
+          },
+        ]}
+        onNewChatFromSelection={vi.fn()}
+      />
+    )
+
+    selectText('The answer text')
+    await settle()
+    expect(screen.queryByRole('toolbar')).toBeNull()
   })
 })

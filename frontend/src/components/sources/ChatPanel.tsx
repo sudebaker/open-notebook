@@ -256,9 +256,15 @@ export function ChatPanel({
                   onEditMessage={message.id === latestHumanId ? onEditMessage : undefined}
                   onRegenerateMessage={message.id === latestAiId ? onRegenerateMessage : undefined}
                   onExplainSelection={
-                    onNewChatFromSelection ? handleExplainSelection : undefined
+                    !readOnly && !isStreaming && onNewChatFromSelection
+                      ? handleExplainSelection
+                      : undefined
                   }
-                  onNewChatFromSelection={onNewChatFromSelection}
+                  onNewChatFromSelection={
+                    !readOnly && !isStreaming
+                      ? onNewChatFromSelection
+                      : undefined
+                  }
                 />
               ))
             )}
