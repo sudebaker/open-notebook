@@ -33,6 +33,8 @@ import { ContextIndicator } from '@/components/common/ContextIndicator'
 import { SessionManager } from '@/components/sources/SessionManager'
 import { MessageActions } from '@/components/sources/MessageActions'
 import { ToolCallApproval } from '@/components/conversations/ToolCallApproval'
+import { SelectionToolbar } from '@/components/conversations/SelectionToolbar'
+import { SelectionExplanationDialog } from '@/components/conversations/SelectionExplanationDialog'
 import { convertReferencesToCompactMarkdown, createCompactReferenceLinkComponent } from '@/lib/utils/source-references'
 import { useModalManager } from '@/lib/hooks/use-modal-manager'
 import { toast } from 'sonner'
@@ -143,6 +145,10 @@ export function ChatPanel({
 }: ChatPanelProps) {
   const { t } = useTranslation()
   const [sessionManagerOpen, setSessionManagerOpen] = useState(false)
+  const [explanation, setExplanation] = useState<{
+    selection: string
+    message: string
+  } | null>(null)
   const scrollAreaRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const { openModal } = useModalManager()
@@ -170,6 +176,11 @@ export function ChatPanel({
 
   const latestAiId = [...messages].reverse().find((message) => message.type === 'ai')?.id
   const latestHumanId = [...messages].reverse().find((message) => message.type === 'human')?.id
+  const handleExplainSelection = useCallback(
+    (selection: string, message: string) =>
+      setExplanation({ selection, message }),
+    []
+  )
   const emptyStateMessage =
     contextType === 'source'
       ? t('chat.startConversationSource')
@@ -244,6 +255,10 @@ export function ChatPanel({
                   messageExtras={messageExtras}
                   onEditMessage={message.id === latestHumanId ? onEditMessage : undefined}
                   onRegenerateMessage={message.id === latestAiId ? onRegenerateMessage : undefined}
+                  onExplainSelection={
+                    onNewChatFromSelection ? handleExplainSelection : undefined
+                  }
+                  onNewChatFromSelection={onNewChatFromSelection}
                 />
               ))
             )}
@@ -391,6 +406,18 @@ export function ChatPanel({
         )}
       </CardContent>
     </Card>
+
+    {explanation && currentSessionId && (
+      <SelectionExplanationDialog
+        open
+        onOpenChange={(open) => {
+          if (!open) setExplanation(null)
+        }}
+        sessionId={currentSessionId}
+        selection={explanation.selection}
+        message={explanation.message}
+      />
+    )}
 
     </>
   )
@@ -577,6 +604,8 @@ interface ChatMessageProps {
   onEditMessage?: (message: ChatPanelMessage) => void
   onRegenerateMessage?: (message: ChatPanelMessage) => void
   messageExtras?: (message: ChatPanelMessage) => ReactNode
+  onExplainSelection?: (selection: string, message: string) => void
+  onNewChatFromSelection?: (text: string) => void
 }
 
 const ChatMessage = memo(function ChatMessage({
@@ -587,8 +616,11 @@ const ChatMessage = memo(function ChatMessage({
   onEditMessage,
   onRegenerateMessage,
   messageExtras,
+  onExplainSelection,
+  onNewChatFromSelection,
 }: ChatMessageProps) {
   const { t } = useTranslation()
+  const selectionRef = useRef<HTMLDivElement>(null)
 
   if (message.type === 'tool') {
     return (
@@ -616,6 +648,7 @@ const ChatMessage = memo(function ChatMessage({
       )}
       <div className="flex flex-col gap-2 max-w-[80%] min-w-0">
         <div
+          ref={message.type === 'ai' ? selectionRef : undefined}
           className={`rounded-lg px-4 py-2 border ${
             message.type === 'human'
               ? 'bg-muted'
@@ -658,6 +691,13 @@ const ChatMessage = memo(function ChatMessage({
             <p className="text-sm break-all">{message.content}</p>
           )}
         </div>
+        {message.type === 'ai' && onExplainSelection && onNewChatFromSelection && (
+          <SelectionToolbar
+            containerRef={selectionRef}
+            onAsk={(text) => onExplainSelection(text, message.content)}
+            onNewChat={onNewChatFromSelection}
+          />
+        )}
         {message.type === 'ai' && (
           <MessageActions
             content={message.content}

@@ -394,6 +394,15 @@ export interface UpdateConversationRequest {
   mcp_tools?: string[]
 }
 
+export interface ExplainSelectionRequest {
+  selection: string
+  message?: string | null
+}
+
+export interface ExplainSelectionResponse {
+  answer: string
+}
+
 export interface ListConversationsParams {
   mode?: ConversationMode
   notebook_id?: string

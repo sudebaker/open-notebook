@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ChatPanel } from './ChatPanel'
+import { conversationsApi } from '@/lib/api/conversations'
 
 // useTranslation is mocked globally in setup.ts (t returns the key string)
 
@@ -14,6 +15,12 @@ const modelDefaults = vi.hoisted(() => ({
 
 vi.mock('@/lib/hooks/use-models', () => ({
   useModelDefaults: () => ({ data: modelDefaults.current }),
+}))
+
+vi.mock('@/lib/api/conversations', () => ({
+  conversationsApi: {
+    explainSelection: vi.fn(),
+  },
 }))
 
 // Keep the message-content deps light for this composer-focused test.
@@ -236,7 +243,36 @@ describe('ChatPanel sessions button', () => {  beforeEach(() => {
 describe('ChatPanel shared workspace extensions', () => {
   beforeEach(() => {
     window.HTMLElement.prototype.scrollIntoView = vi.fn()
+    Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        top: 200,
+        bottom: 220,
+        left: 100,
+        right: 220,
+        width: 120,
+        height: 20,
+        x: 100,
+        y: 200,
+        toJSON: () => ({}),
+      }),
+    })
   })
+
+  afterEach(() => {
+    Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
+    window.getSelection()?.removeAllRanges()
+  })
+
+  const selectText = (text: string) => {
+    const node = screen.getByText(text)
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    fireEvent.mouseUp(node)
+  }
 
   const baseProps = {
     messages: [],
@@ -359,5 +395,61 @@ describe('ChatPanel shared workspace extensions', () => {
     expect(screen.getByText('chat.suggestedQuestions')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Why does it matter?' }))
     expect(onSendMessage).toHaveBeenCalledWith('Why does it matter?')
+  })
+
+  it('explains a selection from an assistant answer in a dialog', async () => {
+    vi.mocked(conversationsApi.explainSelection).mockResolvedValue({
+      answer: 'Detailed explanation.',
+    })
+
+    render(
+      <ChatPanel
+        {...baseProps}
+        currentSessionId="chat_session:1"
+        messages={[
+          { id: 'm1', type: 'human', content: 'Question' },
+          {
+            id: 'm2',
+            type: 'ai',
+            content: 'The answer text',
+            status: 'complete',
+          },
+        ]}
+        onNewChatFromSelection={vi.fn()}
+      />
+    )
+
+    selectText('The answer text')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /chat.askAboutSelection/ })
+    )
+
+    expect(await screen.findByText('Detailed explanation.')).toBeInTheDocument()
+    expect(conversationsApi.explainSelection).toHaveBeenCalledWith(
+      'chat_session:1',
+      { selection: 'The answer text', message: 'The answer text' }
+    )
+  })
+
+  it('does not offer selection actions for a user message', async () => {
+    render(
+      <ChatPanel
+        {...baseProps}
+        currentSessionId="chat_session:1"
+        messages={[
+          { id: 'm1', type: 'human', content: 'Question' },
+          {
+            id: 'm2',
+            type: 'ai',
+            content: 'The answer text',
+            status: 'complete',
+          },
+        ]}
+        onNewChatFromSelection={vi.fn()}
+      />
+    )
+
+    selectText('Question')
+    await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull())
   })
 })

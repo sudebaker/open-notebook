@@ -7,6 +7,8 @@ import {
   ConversationShareResult,
   ConversationStreamEvent,
   CreateConversationRequest,
+  ExplainSelectionRequest,
+  ExplainSelectionResponse,
   ListConversationsParams,
   McpToolDefinition,
   RegenerateConversationRequest,
@@ -196,6 +198,14 @@ export const conversationsApi = {
     const response = await apiClient.get<{ tools: McpToolDefinition[] }>(
       '/conversations/mcp/tools',
       { params: sessionId ? { session_id: sessionId } : undefined }
+    )
+    return response.data
+  },
+
+  explainSelection: async (id: string, data: ExplainSelectionRequest) => {
+    const response = await apiClient.post<ExplainSelectionResponse>(
+      `/conversations/${id}/selection`,
+      data
     )
     return response.data
   },
